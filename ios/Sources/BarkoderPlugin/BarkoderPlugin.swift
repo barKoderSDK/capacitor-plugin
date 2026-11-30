@@ -197,10 +197,23 @@ public class BarkoderPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
     
     var barkoderView: BarkoderView!
+    // set as soon as initialize() is accepted: the view itself is built a moment later on the main queue, and calls that
+    // follow at once (the README does not await initialize) are queued behind it, in order
+    var initRequested = false
+
+    /// Rejects the call (instead of a crash on the nil view) when initialize() was never called.
+    private func ready(_ call: CAPPluginCall, _ method: String) -> Bool {
+        if barkoderView == nil && !initRequested {
+            call.reject("Barkoder.\(method)(): call initialize() first")
+            return false
+        }
+        return true
+    }
     var barkoderViewBounds: [String : Double]!
     var licenseKey: String = ""
     
     @objc func initialize(_ call: CAPPluginCall) {
+        initRequested = true
         DispatchQueue.main.async {
             self.barkoderViewBounds = [
                 "width": call.getDouble("width") ?? 400,
@@ -232,6 +245,7 @@ public class BarkoderPlugin: CAPPlugin, CAPBridgedPlugin {
     
     @objc func registerWithLicenseKey(_ call: CAPPluginCall) {
         guard let licenseKey = call.getString("licenseKey") else {
+            call.reject("Barkoder.registerWithLicenseKey(): missing or invalid argument 'licenseKey'")
             return
         }
         
@@ -260,7 +274,11 @@ extension BarkoderPlugin: BarkoderResultDelegate {
 extension BarkoderPlugin {
     
     @objc func setZoomFactor(_ call: CAPPluginCall) {
+        guard ready(call, "setZoomFactor") else {
+            return
+        }
         guard let zoomFactor = call.getFloat("value") else {
+            call.reject("Barkoder.setZoomFactor(): missing or invalid argument 'value'")
             return
         }
         
@@ -272,7 +290,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setFlashEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setFlashEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setFlashEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -284,6 +306,9 @@ extension BarkoderPlugin {
     }
     
     @objc func startCamera(_ call: CAPPluginCall) {
+        guard ready(call, "startCamera") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.startCamera()
         }
@@ -292,6 +317,9 @@ extension BarkoderPlugin {
     }
     
     @objc func startScanning(_ call: CAPPluginCall) {
+        guard ready(call, "startScanning") else {
+            return
+        }
         DispatchQueue.main.async {
             try? self.barkoderView.startScanning(self)
             self.barkoderView.isUserInteractionEnabled = true
@@ -301,6 +329,9 @@ extension BarkoderPlugin {
     }
     
     @objc func stopScanning(_ call: CAPPluginCall) {
+        guard ready(call, "stopScanning") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.stopScanning()
             self.barkoderView.isUserInteractionEnabled = false
@@ -310,6 +341,9 @@ extension BarkoderPlugin {
     }
     
     @objc func pauseScanning(_ call: CAPPluginCall) {
+        guard ready(call, "pauseScanning") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.pauseScanning()
         }
@@ -318,6 +352,9 @@ extension BarkoderPlugin {
     }
     
     @objc func freezeScanning(_ call: CAPPluginCall) {
+        guard ready(call, "freezeScanning") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.freezeScanning()
         }
@@ -326,6 +363,9 @@ extension BarkoderPlugin {
     }
     
     @objc func unfreezeScanning(_ call: CAPPluginCall) {
+        guard ready(call, "unfreezeScanning") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.unfreezeScanning()
         }
@@ -334,6 +374,9 @@ extension BarkoderPlugin {
     }
     
     @objc func captureImage(_ call: CAPPluginCall) {
+        guard ready(call, "captureImage") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.captureImage()
         }
@@ -342,29 +385,45 @@ extension BarkoderPlugin {
     }
     
     @objc func scanImage(_ call: CAPPluginCall) {
-        guard let base64Image = call.getString("base64") else {
+        guard ready(call, "scanImage") else {
             return
         }
-        
+        guard var base64Image = call.getString("base64") else {
+            call.reject("Barkoder.scanImage(): missing or invalid argument 'base64'")
+            return
+        }
+
+        // accept a data URL too ("data:image/png;base64,....": the browser's own form of a picture)
+        if base64Image.hasPrefix("data:"), let comma = base64Image.firstIndex(of: ",") {
+            base64Image = String(base64Image[base64Image.index(after: comma)...])
+        }
+
         guard let imageData = Data(base64Encoded: base64Image, options: .ignoreUnknownCharacters) else {
+            call.reject("Barkoder.scanImage(): 'base64' is not valid base64")
             return
         }
-        
+
         guard let image = UIImage(data: imageData) else {
+            call.reject("Barkoder.scanImage(): 'base64' is not a readable picture")
             return
         }
-        
+
         DispatchQueue.main.async {
             guard let config = self.barkoderView.config else { return }
-            
+
             BarkoderHelper.scanImage(image, bkdConfig: config, resultDelegate: self)
         }
-        
+
+        // the result arrives as a barkoderResultEvent
         call.resolve()
     }
     
     @objc func setLocationLineColor(_ call: CAPPluginCall) {
+        guard ready(call, "setLocationLineColor") else {
+            return
+        }
         guard let hexColor = call.getString("value") else {
+            call.reject("Barkoder.setLocationLineColor(): missing or invalid argument 'value'")
             return
         }
         
@@ -376,7 +435,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setLocationLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "setLocationLineWidth") else {
+            return
+        }
         guard let lineWidth = call.getFloat("value") else {
+            call.reject("Barkoder.setLocationLineWidth(): missing or invalid argument 'value'")
             return
         }
         
@@ -388,7 +451,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setRoiLineColor(_ call: CAPPluginCall) {
+        guard ready(call, "setRoiLineColor") else {
+            return
+        }
         guard let hexColor = call.getString("value") else {
+            call.reject("Barkoder.setRoiLineColor(): missing or invalid argument 'value'")
             return
         }
         
@@ -400,7 +467,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setRoiLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "setRoiLineWidth") else {
+            return
+        }
         guard let lineWidth = call.getFloat("value") else {
+            call.reject("Barkoder.setRoiLineWidth(): missing or invalid argument 'value'")
             return
         }
         
@@ -412,7 +483,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setRoiOverlayBackgroundColor(_ call: CAPPluginCall) {
+        guard ready(call, "setRoiOverlayBackgroundColor") else {
+            return
+        }
         guard let hexColor = call.getString("value") else {
+            call.reject("Barkoder.setRoiOverlayBackgroundColor(): missing or invalid argument 'value'")
             return
         }
         
@@ -424,8 +499,12 @@ extension BarkoderPlugin {
     }
 
     @objc func setRoiCenterMark(_ call: CAPPluginCall) {
+        guard ready(call, "setRoiCenterMark") else {
+            return
+        }
         guard let index = call.getInt("value"),
               let roiCenterMark = BarkoderView.BarkoderRoiCenterMark(rawValue: index) else {
+            call.reject("Barkoder.setRoiCenterMark(): missing or invalid argument 'value'")
             return
         }
 
@@ -437,7 +516,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setCloseSessionOnResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setCloseSessionOnResultEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setCloseSessionOnResultEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -449,7 +532,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setImageResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setImageResultEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setImageResultEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -461,7 +548,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setLocationInImageResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setLocationInImageResultEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setLocationInImageResultEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -473,12 +564,16 @@ extension BarkoderPlugin {
     }
     
     @objc func setRegionOfInterest(_ call: CAPPluginCall) {
+        guard ready(call, "setRegionOfInterest") else {
+            return
+        }
         guard let arguments = call.options as? [String: Any],
               let left = arguments["left"] as? CGFloat,
               let width = arguments["width"] as? CGFloat,
               let top = arguments["top"] as? CGFloat,
               let height = arguments["height"] as? CGFloat
         else {
+            call.reject("Barkoder.setRegionOfInterest(): missing or invalid argument (needs 'left', 'width', 'top', 'height')")
             return
         }
         
@@ -507,7 +602,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setThreadsLimit(_ call: CAPPluginCall) {
+        guard ready(call, "setThreadsLimit") else {
+            return
+        }
         guard let threadsLimit = call.getInt("value") else {
+            call.reject("Barkoder.setThreadsLimit(): missing or invalid argument 'value'")
             return
         }
         
@@ -528,7 +627,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setLocationInPreviewEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setLocationInPreviewEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setLocationInPreviewEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -540,7 +643,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setPinchToZoomEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setPinchToZoomEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setPinchToZoomEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -552,7 +659,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setRegionOfInterestVisible(_ call: CAPPluginCall) {
+        guard ready(call, "setRegionOfInterestVisible") else {
+            return
+        }
         guard let regionOfInterestVisible = call.getBool("value") else {
+            call.reject("Barkoder.setRegionOfInterestVisible(): missing or invalid argument 'value'")
             return
         }
         
@@ -564,7 +675,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setBarkoderResolution(_ call: CAPPluginCall) {
+        guard ready(call, "setBarkoderResolution") else {
+            return
+        }
         guard let index = call.getInt("value") else {
+            call.reject("Barkoder.setBarkoderResolution(): missing or invalid argument 'value'")
             return
         }
         
@@ -583,7 +698,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setBeepOnSuccessEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setBeepOnSuccessEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setBeepOnSuccessEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -595,7 +714,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setVibrateOnSuccessEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setVibrateOnSuccessEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setVibrateOnSuccessEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -607,14 +730,14 @@ extension BarkoderPlugin {
     }
     
     @objc func showLogMessages(_ call: CAPPluginCall) {
-        guard let show = call.getBool("value") else {
+        // The TypeScript definitions declare { enabled }; { value } was what the native code read, so both are accepted.
+        guard (call.getBool("enabled") ?? call.getBool("value")) != nil else {
+            call.reject("Barkoder.showLogMessages(): missing or invalid argument 'enabled'")
             return
         }
-        
-        DispatchQueue.main.async {
-            // TODO: - Logic about log messages
-        }
-        
+
+        // The SDK has no switch for its log output yet, so there is nothing to turn on or off.
+        // The call is accepted and answered; it used to never answer.
         call.resolve()
     }
     
@@ -624,6 +747,7 @@ extension BarkoderPlugin {
               let min = arguments["min"] as? UInt32,
               let max = arguments["max"] as? UInt32
         else {
+            call.reject("Barkoder.setBarcodeTypeLengthRange(): missing or invalid argument (needs 'type', 'min', 'max')")
             return
         }
         
@@ -649,7 +773,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setEncodingCharacterSet(_ call: CAPPluginCall) {
+        guard ready(call, "setEncodingCharacterSet") else {
+            return
+        }
         guard let characterSet = call.getString("value") else {
+            call.reject("Barkoder.setEncodingCharacterSet(): missing or invalid argument 'value'")
             return
         }
         
@@ -661,7 +789,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setDecodingSpeed(_ call: CAPPluginCall) {
+        guard ready(call, "setDecodingSpeed") else {
+            return
+        }
         guard let index = call.getInt("value") else {
+            call.reject("Barkoder.setDecodingSpeed(): missing or invalid argument 'value'")
             return
         }
         
@@ -673,7 +805,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setFormattingType(_ call: CAPPluginCall) {
+        guard ready(call, "setFormattingType") else {
+            return
+        }
         guard let index = call.getInt("value") else {
+            call.reject("Barkoder.setFormattingType(): missing or invalid argument 'value'")
             return
         }
         
@@ -685,7 +821,11 @@ extension BarkoderPlugin {
     }
         
     @objc func setCode11ChecksumType(_ call: CAPPluginCall) {
+        guard ready(call, "setCode11ChecksumType") else {
+            return
+        }
         guard let index = call.getInt("value") else {
+            call.reject("Barkoder.setCode11ChecksumType(): missing or invalid argument 'value'")
             return
         }
         
@@ -697,7 +837,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setMsiChecksumType(_ call: CAPPluginCall) {
+        guard ready(call, "setMsiChecksumType") else {
+            return
+        }
         guard let index = call.getInt("value") else {
+            call.reject("Barkoder.setMsiChecksumType(): missing or invalid argument 'value'")
             return
         }
         
@@ -709,7 +853,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setCode39ChecksumType(_ call: CAPPluginCall) {
+        guard ready(call, "setCode39ChecksumType") else {
+            return
+        }
         guard let index = call.getInt("value") else {
+            call.reject("Barkoder.setCode39ChecksumType(): missing or invalid argument 'value'")
             return
         }
         
@@ -721,6 +869,9 @@ extension BarkoderPlugin {
     }
     
     @objc func setBarcodeTypeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setBarcodeTypeEnabled") else {
+            return
+        }
         if let arguments = call.options as? [String: Any] {
             if let enabled = arguments["enabled"] as? Bool,
                let typeRawValue = arguments["type"] as? UInt32 {
@@ -831,7 +982,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setMulticodeCachingEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setMulticodeCachingEnabled") else {
+            return
+        }
         guard let multicodeCachingEnabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setMulticodeCachingEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -843,7 +998,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setMulticodeCachingDuration(_ call: CAPPluginCall) {
+        guard ready(call, "setMulticodeCachingDuration") else {
+            return
+        }
         guard let multicodeCachingDuration = call.getInt("value") else {
+            call.reject("Barkoder.setMulticodeCachingDuration(): missing or invalid argument 'value'")
             return
         }
         
@@ -855,7 +1014,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setMaximumResultsCount(_ call: CAPPluginCall) {
+        guard ready(call, "setMaximumResultsCount") else {
+            return
+        }
         guard let index = call.getInt("value") else {
+            call.reject("Barkoder.setMaximumResultsCount(): missing or invalid argument 'value'")
             return
         }
         
@@ -867,7 +1030,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setBarcodeThumbnailOnResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setBarcodeThumbnailOnResultEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setBarcodeThumbnailOnResultEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -879,7 +1046,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setThresholdBetweenDuplicatesScans(_ call: CAPPluginCall) {
+        guard ready(call, "setThresholdBetweenDuplicatesScans") else {
+            return
+        }
         guard let thresholdBetweenDuplicatesScans = call.getInt("value") else {
+            call.reject("Barkoder.setThresholdBetweenDuplicatesScans(): missing or invalid argument 'value'")
             return
         }
         
@@ -891,7 +1062,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setUpcEanDeblurEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setUpcEanDeblurEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setUpcEanDeblurEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -903,7 +1078,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setMisshaped1DEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setMisshaped1DEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setMisshaped1DEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -915,7 +1094,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setEnableVINRestrictions(_ call: CAPPluginCall) {
+        guard ready(call, "setEnableVINRestrictions") else {
+            return
+        }
         guard let enableVINRestrictions = call.getBool("value") else {
+            call.reject("Barkoder.setEnableVINRestrictions(): missing or invalid argument 'value'")
             return
         }
         
@@ -927,7 +1110,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setDatamatrixDpmModeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setDatamatrixDpmModeEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setDatamatrixDpmModeEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -939,7 +1126,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setQrDpmModeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setQrDpmModeEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setQrDpmModeEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -951,7 +1142,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setQrMicroDpmModeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setQrMicroDpmModeEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setQrMicroDpmModeEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -963,7 +1158,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setQrMultiPartMergeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setQrMultiPartMergeEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setQrMultiPartMergeEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -975,7 +1174,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setIdDocumentMasterChecksumEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setIdDocumentMasterChecksumEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setIdDocumentMasterChecksumEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -987,6 +1190,9 @@ extension BarkoderPlugin {
     }
     
     @objc func configureBarkoder(_ call: CAPPluginCall) {
+        guard ready(call, "configureBarkoder") else {
+            return
+        }
         guard var barkoderConfigAsDictionary = call.getObject("barkoderConfig"), let barkoderConfig = barkoderView.config else { return }
                 
         let barkoderJsonData: Data
@@ -1082,7 +1288,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setUPCEexpandToUPCA(_ call: CAPPluginCall) {
+        guard ready(call, "setUPCEexpandToUPCA") else {
+            return
+        }
         guard let enabled = call.getBool("value") else {
+            call.reject("Barkoder.setUPCEexpandToUPCA(): missing or invalid argument 'value'")
             return
         }
         
@@ -1094,7 +1304,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setUPCE1expandToUPCA(_ call: CAPPluginCall) {
+        guard ready(call, "setUPCE1expandToUPCA") else {
+            return
+        }
         guard let enabled = call.getBool("value") else {
+            call.reject("Barkoder.setUPCE1expandToUPCA(): missing or invalid argument 'value'")
             return
         }
         
@@ -1106,8 +1320,12 @@ extension BarkoderPlugin {
     }
 
     @objc func setCustomOption(_ call: CAPPluginCall) {
+        guard ready(call, "setCustomOption") else {
+            return
+        }
         guard let option = call.getString("option"),
               let value = call.getInt("value") else {
+            call.reject("Barkoder.setCustomOption(): missing or invalid argument 'option' or 'value'")
             return
         }
         
@@ -1121,6 +1339,7 @@ extension BarkoderPlugin {
     @objc func setCustomOptionGlobal(_ call: CAPPluginCall) {
         guard let option = call.getString("option"),
               let value = call.getInt("value") else {
+            call.reject("Barkoder.setCustomOptionGlobal(): missing or invalid argument 'option' or 'value'")
             return
         }
         
@@ -1132,7 +1351,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setMatchFilter(_ call: CAPPluginCall) {
+        guard ready(call, "setMatchFilter") else {
+            return
+        }
         guard let value = call.getString("value") else {
+            call.reject("Barkoder.setMatchFilter(): missing or invalid argument 'value'")
             return
         }
         DispatchQueue.main.async {
@@ -1142,7 +1365,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setReturnOnlyMatchedResults(_ call: CAPPluginCall) {
+        guard ready(call, "setReturnOnlyMatchedResults") else {
+            return
+        }
         guard let value = call.getBool("value") else {
+            call.reject("Barkoder.setReturnOnlyMatchedResults(): missing or invalid argument 'value'")
             return
         }
         DispatchQueue.main.async {
@@ -1152,7 +1379,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setScanningIndicatorColor(_ call: CAPPluginCall) {
+        guard ready(call, "setScanningIndicatorColor") else {
+            return
+        }
         guard let hexColor = call.getString("value") else {
+            call.reject("Barkoder.setScanningIndicatorColor(): missing or invalid argument 'value'")
             return
         }
         
@@ -1164,7 +1395,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setScanningIndicatorWidth(_ call: CAPPluginCall) {
+        guard ready(call, "setScanningIndicatorWidth") else {
+            return
+        }
         guard let width = call.getFloat("value") else {
+            call.reject("Barkoder.setScanningIndicatorWidth(): missing or invalid argument 'value'")
             return
         }
         
@@ -1176,7 +1411,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setScanningIndicatorAnimation(_ call: CAPPluginCall) {
+        guard ready(call, "setScanningIndicatorAnimation") else {
+            return
+        }
         guard let animation = call.getInt("value") else {
+            call.reject("Barkoder.setScanningIndicatorAnimation(): missing or invalid argument 'value'")
             return
         }
         
@@ -1188,7 +1427,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setScanningIndicatorAlwaysVisible(_ call: CAPPluginCall) {
+        guard ready(call, "setScanningIndicatorAlwaysVisible") else {
+            return
+        }
         guard let visible = call.getBool("value") else {
+            call.reject("Barkoder.setScanningIndicatorAlwaysVisible(): missing or invalid argument 'value'")
             return
         }
         
@@ -1200,7 +1443,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setDynamicExposure(_ call: CAPPluginCall) {
+        guard ready(call, "setDynamicExposure") else {
+            return
+        }
         guard let dynamicExposure = call.getInt("value") else {
+            call.reject("Barkoder.setDynamicExposure(): missing or invalid argument 'value'")
             return
         }
         
@@ -1212,7 +1459,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setCentricFocusAndExposure(_ call: CAPPluginCall) {
+        guard ready(call, "setCentricFocusAndExposure") else {
+            return
+        }
         guard let enabled = call.getBool("value") else {
+            call.reject("Barkoder.setCentricFocusAndExposure(): missing or invalid argument 'value'")
             return
         }
         
@@ -1224,7 +1475,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setEnableComposite(_ call: CAPPluginCall) {
+        guard ready(call, "setEnableComposite") else {
+            return
+        }
         guard let enableComposite = call.getInt("value") else {
+            call.reject("Barkoder.setEnableComposite(): missing or invalid argument 'value'")
             return
         }
         
@@ -1236,7 +1491,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setVideoStabilization(_ call: CAPPluginCall) {
+        guard ready(call, "setVideoStabilization") else {
+            return
+        }
         guard let enabled = call.getBool("value") else {
+            call.reject("Barkoder.setVideoStabilization(): missing or invalid argument 'value'")
             return
         }
         
@@ -1248,6 +1507,9 @@ extension BarkoderPlugin {
     }
     
     @objc func setCamera(_ call: CAPPluginCall) {
+        guard ready(call, "setCamera") else {
+            return
+        }
         guard let value = call.getInt("value"),
               let cameraPosition = BarkoderView.BarkoderCameraPosition(rawValue: value) else {
             call.reject(
@@ -1265,7 +1527,11 @@ extension BarkoderPlugin {
     }
 
     @objc func setPreviewMirrored(_ call: CAPPluginCall) {
+        guard ready(call, "setPreviewMirrored") else {
+            return
+        }
         guard let value = call.getBool("value") else {
+            call.reject("Barkoder.setPreviewMirrored(): missing or invalid argument 'value'")
             return
         }
 
@@ -1277,7 +1543,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setShowDuplicatesLocations(_ call: CAPPluginCall) {
+        guard ready(call, "setShowDuplicatesLocations") else {
+            return
+        }
         guard let enabled = call.getBool("value") else {
+            call.reject("Barkoder.setShowDuplicatesLocations(): missing or invalid argument 'value'")
             return
         }
 
@@ -1289,8 +1559,12 @@ extension BarkoderPlugin {
     }
     
     @objc func setARMode(_ call: CAPPluginCall) {
+        guard ready(call, "setARMode") else {
+            return
+        }
         guard let index = call.getInt("value"),
               let mode = BarkoderARMode(rawValue: index) else {
+            call.reject("Barkoder.setARMode(): missing or invalid argument 'value'")
             return
         }
 
@@ -1302,6 +1576,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARResultDisappearanceDelayMs(_ call: CAPPluginCall) {
+        guard ready(call, "setARResultDisappearanceDelayMs") else {
+            return
+        }
         guard let value = call.getInt("value") else { return }
 
         DispatchQueue.main.async {
@@ -1312,6 +1589,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARLocationTransitionSpeed(_ call: CAPPluginCall) {
+        guard ready(call, "setARLocationTransitionSpeed") else {
+            return
+        }
         guard let value = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1322,8 +1602,12 @@ extension BarkoderPlugin {
     }
 
     @objc func setAROverlayRefresh(_ call: CAPPluginCall) {
+        guard ready(call, "setAROverlayRefresh") else {
+            return
+        }
         guard let index = call.getInt("value"),
               let overlayRefresh = BarkoderAROverlayRefresh(rawValue: index) else {
+            call.reject("Barkoder.setAROverlayRefresh(): missing or invalid argument 'value'")
             return
         }
 
@@ -1335,6 +1619,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARSelectedLocationColor(_ call: CAPPluginCall) {
+        guard ready(call, "setARSelectedLocationColor") else {
+            return
+        }
         guard let hex = call.getString("value") else { return }
 
         DispatchQueue.main.async {
@@ -1345,6 +1632,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARNonSelectedLocationColor(_ call: CAPPluginCall) {
+        guard ready(call, "setARNonSelectedLocationColor") else {
+            return
+        }
         guard let hex = call.getString("value") else { return }
 
         DispatchQueue.main.async {
@@ -1355,6 +1645,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARSelectedLocationLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "setARSelectedLocationLineWidth") else {
+            return
+        }
         guard let width = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1365,6 +1658,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARNonSelectedLocationLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "setARNonSelectedLocationLineWidth") else {
+            return
+        }
         guard let width = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1375,8 +1671,12 @@ extension BarkoderPlugin {
     }
 
     @objc func setARLocationType(_ call: CAPPluginCall) {
+        guard ready(call, "setARLocationType") else {
+            return
+        }
         guard let index = call.getInt("value"),
               let type = BarkoderARLocationType(rawValue: index) else {
+            call.reject("Barkoder.setARLocationType(): missing or invalid argument 'value'")
             return
         }
 
@@ -1388,6 +1688,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARDoubleTapToFreezeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setARDoubleTapToFreezeEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else { return }
 
         DispatchQueue.main.async {
@@ -1398,7 +1701,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setARImageResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setARImageResultEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setARImageResultEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -1410,7 +1717,11 @@ extension BarkoderPlugin {
     }
     
     @objc func setARBarcodeThumbnailOnResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "setARBarcodeThumbnailOnResultEnabled") else {
+            return
+        }
         guard let enabled = call.getBool("enabled") else {
+            call.reject("Barkoder.setARBarcodeThumbnailOnResultEnabled(): missing or invalid argument 'enabled'")
             return
         }
         
@@ -1422,6 +1733,9 @@ extension BarkoderPlugin {
     }
     
     @objc func setARResultLimit(_ call: CAPPluginCall) {
+        guard ready(call, "setARResultLimit") else {
+            return
+        }
         guard let value = call.getInt("value") else { return }
         DispatchQueue.main.async {
             self.barkoderView.config?.arConfig.resultLimit = value
@@ -1430,6 +1744,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARContinueScanningOnLimit(_ call: CAPPluginCall) {
+        guard ready(call, "setARContinueScanningOnLimit") else {
+            return
+        }
         guard let enabled = call.getBool("value") else { return }
         DispatchQueue.main.async {
             self.barkoderView.config?.arConfig.continueScanningOnLimit = enabled
@@ -1438,6 +1755,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setAREmitResultsAtSessionEndOnly(_ call: CAPPluginCall) {
+        guard ready(call, "setAREmitResultsAtSessionEndOnly") else {
+            return
+        }
         guard let enabled = call.getBool("value") else { return }
         DispatchQueue.main.async {
             self.barkoderView.config?.arConfig.emitResultsAtSessionEndOnly = enabled
@@ -1446,6 +1766,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderHeight(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderHeight") else {
+            return
+        }
         guard let height = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1456,8 +1779,12 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderShowMode(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderShowMode") else {
+            return
+        }
         guard let index = call.getInt("value"),
               let mode = BarkoderARHeaderShowMode(rawValue: index) else {
+            call.reject("Barkoder.setARHeaderShowMode(): missing or invalid argument 'value'")
             return
         }
 
@@ -1469,6 +1796,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderMaxTextHeight(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderMaxTextHeight") else {
+            return
+        }
         guard let value = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1479,6 +1809,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderMinTextHeight(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderMinTextHeight") else {
+            return
+        }
         guard let value = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1489,6 +1822,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderTextColorSelected(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderTextColorSelected") else {
+            return
+        }
         guard let hex = call.getString("value") else { return }
 
         DispatchQueue.main.async {
@@ -1499,6 +1835,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderTextColorNonSelected(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderTextColorNonSelected") else {
+            return
+        }
         guard let hex = call.getString("value") else { return }
 
         DispatchQueue.main.async {
@@ -1509,6 +1848,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderHorizontalTextMargin(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderHorizontalTextMargin") else {
+            return
+        }
         guard let value = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1519,6 +1861,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderVerticalTextMargin(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderVerticalTextMargin") else {
+            return
+        }
         guard let value = call.getFloat("value") else { return }
 
         DispatchQueue.main.async {
@@ -1529,6 +1874,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARHeaderTextFormat(_ call: CAPPluginCall) {
+        guard ready(call, "setARHeaderTextFormat") else {
+            return
+        }
         guard let format = call.getString("value") else { return }
 
         DispatchQueue.main.async {
@@ -1539,6 +1887,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARReturnOnlyMatchedResults(_ call: CAPPluginCall) {
+        guard ready(call, "setARReturnOnlyMatchedResults") else {
+            return
+        }
         guard let value = call.getBool("value") else { return }
         DispatchQueue.main.async {
             self.barkoderView.config?.arConfig.returnOnlyMatchedResults = value
@@ -1547,6 +1898,9 @@ extension BarkoderPlugin {
     }
 
     @objc func setARDisplayOnlyMatchedResults(_ call: CAPPluginCall) {
+        guard ready(call, "setARDisplayOnlyMatchedResults") else {
+            return
+        }
         guard let value = call.getBool("value") else { return }
         DispatchQueue.main.async {
             self.barkoderView.config?.arConfig.displayOnlyMatchedResults = value
@@ -1555,6 +1909,9 @@ extension BarkoderPlugin {
     }
     
     @objc func configureCloseButton(_ call: CAPPluginCall) {
+        guard ready(call, "configureCloseButton") else {
+            return
+        }
         guard let arguments = call.options as? [String: Any],
               let visible = arguments["visible"] as? Bool,
               let positionX = arguments["positionX"] as? CGFloat,
@@ -1567,6 +1924,7 @@ extension BarkoderPlugin {
               let useCustomIcon = arguments["useCustomIcon"] as? Bool,
               let base64customIcon = arguments["customIcon"] as? String
         else {
+            call.reject("Barkoder.configureCloseButton(): missing or invalid argument (needs 'visible', 'positionX', 'positionY', 'iconSize', 'tintColor', 'backgroundColor', 'cornerRadius', 'padding', 'useCustomIcon', 'customIcon')")
             return
         }
         
@@ -1607,6 +1965,9 @@ extension BarkoderPlugin {
     }
     
     @objc func configureFlashButton(_ call: CAPPluginCall) {
+        guard ready(call, "configureFlashButton") else {
+            return
+        }
         guard let arguments = call.options as? [String: Any],
               let visible = arguments["visible"] as? Bool,
               let positionX = arguments["positionX"] as? CGFloat,
@@ -1620,6 +1981,7 @@ extension BarkoderPlugin {
               let base64customIconFlashOn = arguments["customIconFlashOn"] as? String,
               let base64customIconFlashOff = arguments["customIconFlashOff"] as? String
         else {
+            call.reject("Barkoder.configureFlashButton(): missing or invalid argument (needs 'visible', 'positionX', 'positionY', 'iconSize', 'tintColor', 'backgroundColor', 'cornerRadius', 'padding', 'useCustomIcon', 'customIconFlashOn', 'customIconFlashOff')")
             return
         }
         
@@ -1654,6 +2016,9 @@ extension BarkoderPlugin {
     }
     
     @objc func configureZoomButton(_ call: CAPPluginCall) {
+        guard ready(call, "configureZoomButton") else {
+            return
+        }
         guard let arguments = call.options as? [String: Any],
               let visible = arguments["visible"] as? Bool,
               let positionX = arguments["positionX"] as? CGFloat,
@@ -1669,6 +2034,7 @@ extension BarkoderPlugin {
               let zoomedInFactor = arguments["zoomedInFactor"] as? CGFloat,
               let zoomedOutFactor = arguments["zoomedOutFactor"] as? CGFloat
         else {
+            call.reject("Barkoder.configureZoomButton(): missing or invalid argument (needs 'visible', 'positionX', 'positionY', 'iconSize', 'tintColor', 'backgroundColor', 'cornerRadius', 'padding', 'useCustomIcon', 'customIconZoomedIn', 'customIconZoomedOut', 'zoomedInFactor', 'zoomedOutFactor')")
             return
         }
         
@@ -1707,6 +2073,9 @@ extension BarkoderPlugin {
     }
     
     @objc func selectVisibleBarcodes(_ call: CAPPluginCall) {
+        guard ready(call, "selectVisibleBarcodes") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.selectVisibleBarcodes()
         }
@@ -1715,6 +2084,9 @@ extension BarkoderPlugin {
     }
     
     @objc func resetARCache(_ call: CAPPluginCall) {
+        guard ready(call, "resetARCache") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.resetARCache()
         }
@@ -1723,6 +2095,9 @@ extension BarkoderPlugin {
     }
     
     @objc func setPowerSavingMode(_ call: CAPPluginCall) {
+        guard ready(call, "setPowerSavingMode") else {
+            return
+        }
         guard let value = call.getInt("value") else { return }
 
         DispatchQueue.main.async {
@@ -1739,6 +2114,9 @@ extension BarkoderPlugin {
 extension BarkoderPlugin {
     
     @objc func isFlashAvailable(_ call: CAPPluginCall) {
+        guard ready(call, "isFlashAvailable") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.isFlashAvailable { flashAvailable in
                 call.resolve(["isFlashAvailable": flashAvailable])
@@ -1747,38 +2125,65 @@ extension BarkoderPlugin {
     }
     
     @objc func isCloseSessionOnResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isCloseSessionOnResultEnabled") else {
+            return
+        }
         call.resolve(["isCloseSessionOnResultEnabled": barkoderView.config?.closeSessionOnResultEnabled as Any])
     }
     
     @objc func isImageResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isImageResultEnabled") else {
+            return
+        }
         call.resolve(["isImageResultEnabled": barkoderView.config?.imageResultEnabled as Any])
     }
     
     @objc func isLocationInImageResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isLocationInImageResultEnabled") else {
+            return
+        }
         call.resolve(["isLocationInImageResultEnabled": barkoderView.config?.locationInImageResultEnabled as Any])
     }
     
     @objc func isLocationInPreviewEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isLocationInPreviewEnabled") else {
+            return
+        }
         call.resolve(["isLocationInPreviewEnabled": barkoderView.config?.locationInPreviewEnabled as Any])
     }
     
     @objc func isPinchToZoomEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isPinchToZoomEnabled") else {
+            return
+        }
         call.resolve(["isPinchToZoomEnabled": barkoderView.config?.pinchToZoomEnabled as Any])
     }
 
     @objc func isPreviewMirrored(_ call: CAPPluginCall) {
+        guard ready(call, "isPreviewMirrored") else {
+            return
+        }
         call.resolve(["isPreviewMirrored": barkoderView.previewMirrored])
     }
     
     @objc func isRegionOfInterestVisible(_ call: CAPPluginCall) {
+        guard ready(call, "isRegionOfInterestVisible") else {
+            return
+        }
         call.resolve(["isRegionOfInterestVisible": barkoderView.config?.regionOfInterestVisible as Any])
     }
     
     @objc func isBeepOnSuccessEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isBeepOnSuccessEnabled") else {
+            return
+        }
         call.resolve(["isBeepOnSuccessEnabled": barkoderView.config?.beepOnSuccessEnabled as Any])
     }
     
     @objc func isVibrateOnSuccessEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isVibrateOnSuccessEnabled") else {
+            return
+        }
         call.resolve(["isVibrateOnSuccessEnabled": barkoderView.config?.vibrateOnSuccessEnabled as Any])
     }
     
@@ -1791,22 +2196,37 @@ extension BarkoderPlugin {
     }
     
     @objc func getLocationLineColorHex(_ call: CAPPluginCall) {
+        guard ready(call, "getLocationLineColorHex") else {
+            return
+        }
         call.resolve(["locationLineColorHex": barkoderView.config?.locationLineColor.toHex() as Any])
     }
     
     @objc func getRoiLineColorHex(_ call: CAPPluginCall) {
+        guard ready(call, "getRoiLineColorHex") else {
+            return
+        }
         call.resolve(["roiLineColorHex": barkoderView.config?.roiLineColor.toHex() as Any])
     }
     
     @objc func getRoiOverlayBackgroundColorHex(_ call: CAPPluginCall) {
+        guard ready(call, "getRoiOverlayBackgroundColorHex") else {
+            return
+        }
         call.resolve(["roiOverlayBackgroundColorHex": barkoderView.config?.roiOverlayBackgroundColor.toHex() as Any])
     }
 
     @objc func getRoiCenterMark(_ call: CAPPluginCall) {
+        guard ready(call, "getRoiCenterMark") else {
+            return
+        }
         call.resolve(["roiCenterMark": barkoderView.config?.roiCenterMark.rawValue as Any])
     }
     
     @objc func getMaxZoomFactor(_ call: CAPPluginCall) {
+        guard ready(call, "getMaxZoomFactor") else {
+            return
+        }
         DispatchQueue.main.async {
             self.barkoderView.getMaxZoomFactor { maxZoomFactor in
                 call.resolve(["maxZoomFactor": maxZoomFactor])
@@ -1815,18 +2235,30 @@ extension BarkoderPlugin {
     }
     
     @objc func getCurrentZoomFactor(_ call: CAPPluginCall) {
+        guard ready(call, "getCurrentZoomFactor") else {
+            return
+        }
         call.resolve(["currentZoomFactor": barkoderView.getCurrentZoomFactor() as Any])
     }
     
     @objc func getLocationLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "getLocationLineWidth") else {
+            return
+        }
         call.resolve(["locationLineWidth": barkoderView.config?.locationLineWidth as Any])
     }
     
     @objc func getRoiLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "getRoiLineWidth") else {
+            return
+        }
         call.resolve(["roiLineWidth": barkoderView.config?.roiLineWidth as Any])
     }
     
     @objc func getRegionOfInterest(_ call: CAPPluginCall) {
+        guard ready(call, "getRegionOfInterest") else {
+            return
+        }
         guard let roi = barkoderView.config?.getRegionOfInterest() else {
             call.reject(
                 BarkoderPluginErrors.BARKODER_CONFIG_IS_NOT_VALID.errorMessage,
@@ -1839,7 +2271,11 @@ extension BarkoderPlugin {
     }
     
     @objc func getBarcodeTypeLengthRange(_ call: CAPPluginCall) {
+        guard ready(call, "getBarcodeTypeLengthRange") else {
+            return
+        }
         guard let typeRawValue = call.getInt("type") else {
+            call.reject("Barkoder.getBarcodeTypeLengthRange(): missing or invalid argument 'type'")
             return
         }
         
@@ -1880,39 +2316,67 @@ extension BarkoderPlugin {
     }
     
     @objc func getMsiChecksumType(_ call: CAPPluginCall) {
+        guard ready(call, "getMsiChecksumType") else {
+            return
+        }
         call.resolve(["msiChecksumType": barkoderView.config?.decoderConfig?.msi.checksum.rawValue as Any])
     }
     
     @objc func getCode39ChecksumType(_ call: CAPPluginCall) {
+        guard ready(call, "getCode39ChecksumType") else {
+            return
+        }
         call.resolve(["code39ChecksumType": barkoderView.config?.decoderConfig?.code39.checksum.rawValue as Any])
     }
     
     @objc func getCode11ChecksumType(_ call: CAPPluginCall) {
+        guard ready(call, "getCode11ChecksumType") else {
+            return
+        }
         call.resolve(["code11ChecksumType": barkoderView.config?.decoderConfig?.code11.checksum.rawValue as Any])
     }
     
     @objc func getEncodingCharacterSet(_ call: CAPPluginCall) {
+        guard ready(call, "getEncodingCharacterSet") else {
+            return
+        }
         call.resolve(["encodingCharacterSet": barkoderView.config?.decoderConfig?.encodingCharacterSet as Any])
     }
     
     @objc func getDecodingSpeed(_ call: CAPPluginCall) {
+        guard ready(call, "getDecodingSpeed") else {
+            return
+        }
         call.resolve(["decodingSpeed": barkoderView.config?.decoderConfig?.decodingSpeed.rawValue as Any])
     }
     
     @objc func getFormattingType(_ call: CAPPluginCall) {
+        guard ready(call, "getFormattingType") else {
+            return
+        }
         call.resolve(["formattingType": barkoderView.config?.decoderConfig?.formatting.rawValue as Any])
     }
     
     @objc func getThreadsLimit(_ call: CAPPluginCall) {
+        guard ready(call, "getThreadsLimit") else {
+            return
+        }
         call.resolve(["threadsLimit": barkoderView.config?.getThreadsLimit() as Any])
     }
     
     @objc func getMaximumResultsCount(_ call: CAPPluginCall) {
+        guard ready(call, "getMaximumResultsCount") else {
+            return
+        }
         call.resolve(["maximumResultsCount": barkoderView.config?.decoderConfig?.maximumResultsCount as Any])
     }
     
     @objc func isBarcodeTypeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isBarcodeTypeEnabled") else {
+            return
+        }
         guard let typeRawValue = call.getInt("type") else {
+            call.reject("Barkoder.isBarcodeTypeEnabled(): missing or invalid argument 'type'")
             return
         }
         
@@ -2023,190 +2487,331 @@ extension BarkoderPlugin {
     }
     
     @objc func getMulticodeCachingEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "getMulticodeCachingEnabled") else {
+            return
+        }
         call.resolve(["multicodeCachingEnabled": barkoderView.config?.getMulticodeCachingEnabled() as Any])
     }
     
     @objc func getMulticodeCachingDuration(_ call: CAPPluginCall) {
+        guard ready(call, "getMulticodeCachingDuration") else {
+            return
+        }
         call.resolve(["multicodeCachingDuration": barkoderView.config?.getMulticodeCachingDuration() as Any])
     }
     
     @objc func isUpcEanDeblurEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isUpcEanDeblurEnabled") else {
+            return
+        }
         call.resolve(["isUpcEanDeblurEnabled": barkoderView.config?.decoderConfig?.upcEanDeblur as Any])
     }
     
     @objc func isMisshaped1DEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isMisshaped1DEnabled") else {
+            return
+        }
         call.resolve(["isMisshaped1DEnabled": barkoderView.config?.decoderConfig?.enableMisshaped1D as Any])
     }
     
     @objc func isBarcodeThumbnailOnResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isBarcodeThumbnailOnResultEnabled") else {
+            return
+        }
         call.resolve(["isBarcodeThumbnailOnResultEnabled": barkoderView.config?.barcodeThumbnailOnResult as Any])
     }
     
     @objc func getThresholdBetweenDuplicatesScans(_ call: CAPPluginCall) {
+        guard ready(call, "getThresholdBetweenDuplicatesScans") else {
+            return
+        }
         call.resolve(["thresholdBetweenDuplicatesScans": barkoderView.config?.thresholdBetweenDuplicatesScans as Any])
     }
     
     @objc func isVINRestrictionsEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isVINRestrictionsEnabled") else {
+            return
+        }
         call.resolve(["isVINRestrictionsEnabled": barkoderView.config?.decoderConfig?.enableVINRestrictions as Any])
     }
     
     @objc func getBarkoderResolution(_ call: CAPPluginCall) {
+        guard ready(call, "getBarkoderResolution") else {
+            return
+        }
         call.resolve(["barkoderResolution": barkoderView.config?.barkoderResolution.rawValue as Any])
     }
     
     @objc func isDatamatrixDpmModeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isDatamatrixDpmModeEnabled") else {
+            return
+        }
         call.resolve(["isDatamatrixDpmModeEnabled": barkoderView.config?.decoderConfig?.datamatrix.dpmMode == 1 ? true : false as Any])
     }
     
     @objc func isQrDpmModeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isQrDpmModeEnabled") else {
+            return
+        }
         call.resolve(["isQrDpmModeEnabled": barkoderView.config?.decoderConfig?.qr.dpmMode == 1 ? true : false as Any])
     }
     
     @objc func isQrMicroDpmModeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isQrMicroDpmModeEnabled") else {
+            return
+        }
         call.resolve(["isQrMicroDpmModeEnabled": barkoderView.config?.decoderConfig?.qrMicro.dpmMode == 1 ? true : false as Any])
     }
     
     @objc func isQrMultiPartMergeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isQrMultiPartMergeEnabled") else {
+            return
+        }
         call.resolve(["isQrMultiPartMergeEnabled": barkoderView.config?.decoderConfig?.qr.multiPartMerge as Any])
     }
     
     @objc func isIdDocumentMasterChecksumEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isIdDocumentMasterChecksumEnabled") else {
+            return
+        }
         call.resolve(["isIdDocumentMasterChecksumEnabled": barkoderView.config?.decoderConfig?.idDocument.masterChecksum.rawValue == 1 ? true : false as Any])
     }
 
     @objc func getMatchFilter(_ call: CAPPluginCall) {
+        guard ready(call, "getMatchFilter") else {
+            return
+        }
         call.resolve(["matchFilter": barkoderView.config?.decoderConfig?.matchFilter as Any])
     }
 
     @objc func getReturnOnlyMatchedResults(_ call: CAPPluginCall) {
+        guard ready(call, "getReturnOnlyMatchedResults") else {
+            return
+        }
         call.resolve(["returnOnlyMatchedResults": barkoderView.config?.decoderConfig?.returnOnlyMatchedResults as Any])
     }
     
     @objc func getScanningIndicatorColorHex(_ call: CAPPluginCall) {
+        guard ready(call, "getScanningIndicatorColorHex") else {
+            return
+        }
         call.resolve(["scanningIndicatorColorHex": barkoderView.config?.scanningIndicatorColor.toHex() as Any])
     }
     
     @objc func getScanningIndicatorWidth(_ call: CAPPluginCall) {
+        guard ready(call, "getScanningIndicatorWidth") else {
+            return
+        }
         call.resolve(["scanningIndicatorWidth": barkoderView.config?.scanningIndicatorWidth as Any])
     }
     
     @objc func getScanningIndicatorAnimation(_ call: CAPPluginCall) {
+        guard ready(call, "getScanningIndicatorAnimation") else {
+            return
+        }
         call.resolve(["scanningIndicatorAnimation": barkoderView.config?.scanningIndicatorAnimation as Any])
     }
     
     @objc func isScanningIndicatorAlwaysVisible(_ call: CAPPluginCall) {
+        guard ready(call, "isScanningIndicatorAlwaysVisible") else {
+            return
+        }
         call.resolve(["isScanningIndicatorAlwaysVisible": barkoderView.config?.scanningIndicatorAlwaysVisible as Any])
     }
     
     @objc func getShowDuplicatesLocations(_ call: CAPPluginCall) {
+        guard ready(call, "getShowDuplicatesLocations") else {
+            return
+        }
         call.resolve(["showDuplicatesLocations": barkoderView.config?.showDuplicatesLocations as Any])
     }
     
     @objc func getARMode(_ call: CAPPluginCall) {
+        guard ready(call, "getARMode") else {
+            return
+        }
         call.resolve(["arMode": barkoderView.config?.arConfig.arMode.rawValue as Any])
     }
 
     @objc func getARResultDisappearanceDelayMs(_ call: CAPPluginCall) {
+        guard ready(call, "getARResultDisappearanceDelayMs") else {
+            return
+        }
         call.resolve(["arResultDisappearanceDelayMs": barkoderView.config?.arConfig.resultDisappearanceDelayMs as Any])
     }
 
     @objc func getARLocationTransitionSpeed(_ call: CAPPluginCall) {
+        guard ready(call, "getARLocationTransitionSpeed") else {
+            return
+        }
         call.resolve(["arLocationTransitionSpeed": barkoderView.config?.arConfig.locationTransitionSpeed as Any])
     }
 
     @objc func getAROverlayRefresh(_ call: CAPPluginCall) {
+        guard ready(call, "getAROverlayRefresh") else {
+            return
+        }
         call.resolve(["arOverlayRefresh": barkoderView.config?.arConfig.overlayRefresh.rawValue as Any])
     }
 
     @objc func getARSelectedLocationColor(_ call: CAPPluginCall) {
+        guard ready(call, "getARSelectedLocationColor") else {
+            return
+        }
         call.resolve(["arSelectedLocationColor": barkoderView.config?.arConfig.selectedLocationColor.toHex() as Any])
     }
 
     @objc func getARNonSelectedLocationColor(_ call: CAPPluginCall) {
+        guard ready(call, "getARNonSelectedLocationColor") else {
+            return
+        }
         call.resolve(["arNonSelectedLocationColor": barkoderView.config?.arConfig.nonSelectedLocationColor.toHex() as Any])
     }
 
     @objc func getARSelectedLocationLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "getARSelectedLocationLineWidth") else {
+            return
+        }
         call.resolve(["arSelectedLocationLineWidth": barkoderView.config?.arConfig.selectedLocationLineWidth as Any])
     }
 
     @objc func getARNonSelectedLocationLineWidth(_ call: CAPPluginCall) {
+        guard ready(call, "getARNonSelectedLocationLineWidth") else {
+            return
+        }
         call.resolve(["arNonSelectedLocationLineWidth": barkoderView.config?.arConfig.nonSelectedLocationLineWidth as Any])
     }
 
     @objc func getARLocationType(_ call: CAPPluginCall) {
+        guard ready(call, "getARLocationType") else {
+            return
+        }
         call.resolve(["arLocationType": barkoderView.config?.arConfig.locationType.rawValue as Any])
     }
 
     @objc func isARDoubleTapToFreezeEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isARDoubleTapToFreezeEnabled") else {
+            return
+        }
         call.resolve(["isARDoubleTapToFreezeEnabled": barkoderView.config?.arConfig.doubleTapToFreezeEnabled as Any])
     }
     
     @objc func isARImageResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isARImageResultEnabled") else {
+            return
+        }
         call.resolve(["isARImageResultEnabled": barkoderView.config?.arConfig.imageResultEnabled as Any])
     }
     
     @objc func isARBarcodeThumbnailOnResultEnabled(_ call: CAPPluginCall) {
+        guard ready(call, "isARBarcodeThumbnailOnResultEnabled") else {
+            return
+        }
         call.resolve(["isARBarcodeThumbnailOnResultEnabled": barkoderView.config?.arConfig.barcodeThumbnailOnResult as Any])
     }
     
     @objc func getARResultLimit(_ call: CAPPluginCall) {
+        guard ready(call, "getARResultLimit") else {
+            return
+        }
         call.resolve(["arResultLimit": barkoderView.config?.arConfig.resultLimit as Any])
     }
 
     @objc func getARContinueScanningOnLimit(_ call: CAPPluginCall) {
+        guard ready(call, "getARContinueScanningOnLimit") else {
+            return
+        }
         call.resolve(["arContinueScanningOnLimit": barkoderView.config?.arConfig.continueScanningOnLimit as Any])
     }
 
     @objc func getAREmitResultsAtSessionEndOnly(_ call: CAPPluginCall) {
+        guard ready(call, "getAREmitResultsAtSessionEndOnly") else {
+            return
+        }
         call.resolve(["arEmitResultsAtSessionEndOnly": barkoderView.config?.arConfig.emitResultsAtSessionEndOnly as Any])
     }
 
     @objc func getARHeaderHeight(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderHeight") else {
+            return
+        }
         call.resolve(["arHeaderHeight": barkoderView.config?.arConfig.headerHeight as Any])
     }
 
     @objc func getARHeaderShowMode(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderShowMode") else {
+            return
+        }
         call.resolve(["arHeaderShowMode": barkoderView.config?.arConfig.headerShowMode.rawValue as Any])
     }
 
     @objc func getARHeaderMaxTextHeight(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderMaxTextHeight") else {
+            return
+        }
         call.resolve(["arHeaderMaxTextHeight": barkoderView.config?.arConfig.headerMaxTextHeight as Any])
     }
 
     @objc func getARHeaderMinTextHeight(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderMinTextHeight") else {
+            return
+        }
         call.resolve(["arHeaderMinTextHeight": barkoderView.config?.arConfig.headerMinTextHeight as Any])
     }
 
     @objc func getARHeaderTextColorSelected(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderTextColorSelected") else {
+            return
+        }
         call.resolve(["arHeaderTextColorSelected": barkoderView.config?.arConfig.headerTextColorSelected.toHex() as Any])
     }
 
     @objc func getARHeaderTextColorNonSelected(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderTextColorNonSelected") else {
+            return
+        }
         call.resolve(["arHeaderTextColorNonSelected": barkoderView.config?.arConfig.headerTextColorNonSelected.toHex() as Any])
     }
 
     @objc func getARHeaderHorizontalTextMargin(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderHorizontalTextMargin") else {
+            return
+        }
         call.resolve(["arHeaderHorizontalTextMargin": barkoderView.config?.arConfig.headerHorizontalTextMargin as Any])
     }
 
     @objc func getARHeaderVerticalTextMargin(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderVerticalTextMargin") else {
+            return
+        }
         call.resolve(["arHeaderVerticalTextMargin": barkoderView.config?.arConfig.headerVerticalTextMargin as Any])
     }
 
     @objc func getARHeaderTextFormat(_ call: CAPPluginCall) {
+        guard ready(call, "getARHeaderTextFormat") else {
+            return
+        }
         call.resolve(["arHeaderTextFormat": barkoderView.config?.arConfig.headerTextFormat as Any])
     }
 
     @objc func getARReturnOnlyMatchedResults(_ call: CAPPluginCall) {
+        guard ready(call, "getARReturnOnlyMatchedResults") else {
+            return
+        }
         call.resolve(["arReturnOnlyMatchedResults": barkoderView.config?.arConfig.returnOnlyMatchedResults as Any])
     }
 
     @objc func getARDisplayOnlyMatchedResults(_ call: CAPPluginCall) {
+        guard ready(call, "getARDisplayOnlyMatchedResults") else {
+            return
+        }
         call.resolve(["arDisplayOnlyMatchedResults": barkoderView.config?.arConfig.displayOnlyMatchedResults as Any])
     }
     
     @objc func getPowerSavingMode(_ call: CAPPluginCall) {
+        guard ready(call, "getPowerSavingMode") else {
+            return
+        }
         call.resolve(["powerSavingMode": barkoderView.config?.powerSavingMode as Any])
     }
     
