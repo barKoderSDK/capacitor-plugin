@@ -45,6 +45,18 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     Integer DEFAULT_WIDTH = 400;
     Integer DEFAULT_HEIGHT = 400;
     String licenseKey = "";
+    // set as soon as initialize() is accepted: the view itself is built a moment later on the UI thread, and calls
+    // that follow at once (the README does not await initialize) are queued behind it, in order
+    private volatile boolean initRequested = false;
+
+    /** Rejects the call (instead of a NullPointerException on the UI thread that ends the app) when initialize() was never called. */
+    private boolean ready(PluginCall call, String method) {
+        if (barkoderView == null && !initRequested) {
+            call.reject("Barkoder." + method + "(): call initialize() first");
+            return false;
+        }
+        return true;
+    }
 
     @PluginMethod
     public void initialize(PluginCall call) {
@@ -54,9 +66,11 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
         final Integer y = call.getInt("y", 0);
 
         if (width == null || height == null || x == null || y == null) {
+            call.reject("Barkoder.initialize(): missing or invalid argument 'width' or 'height' or 'x' or 'y'");
             return;
         }
 
+        initRequested = true;
         getBridge().getActivity().runOnUiThread(() -> {
             FrameLayout barkoderViewParent = new FrameLayout(getBridge().getContext());
             barkoderViewParentId = View.generateViewId();
@@ -92,6 +106,7 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     public void registerWithLicenseKey(PluginCall call) {
         String licenseKey = call.getString("licenseKey");
         if (licenseKey == null) {
+            call.reject("Barkoder.registerWithLicenseKey(): missing or invalid argument 'licenseKey'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> this.licenseKey = licenseKey);
@@ -109,8 +124,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setZoomFactor(PluginCall call) {
+        if (!ready(call, "setZoomFactor")) {
+            return;
+        }
         Float zoomFactor = call.getFloat("value");
         if (zoomFactor == null) {
+            call.reject("Barkoder.setZoomFactor(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.setZoomFactor(zoomFactor));
@@ -120,8 +139,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setFlashEnabled(PluginCall call) {
+        if (!ready(call, "setFlashEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setFlashEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.setFlashEnabled(enabled));
@@ -131,6 +154,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void startCamera(PluginCall call) {
+        if (!ready(call, "startCamera")) {
+            return;
+        }
         barkoderView.startCamera();
 
         call.resolve();
@@ -138,12 +164,18 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void startScanning(PluginCall call) {
+        if (!ready(call, "startScanning")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.startScanning(this));
         call.resolve();
     }
 
     @PluginMethod
     public void stopScanning(PluginCall call) {
+        if (!ready(call, "stopScanning")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.stopScanning());
 
         call.resolve();
@@ -151,6 +183,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void pauseScanning(PluginCall call) {
+        if (!ready(call, "pauseScanning")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.pauseScanning());
 
         call.resolve();
@@ -158,6 +193,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void freezeScanning(PluginCall call) {
+        if (!ready(call, "freezeScanning")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.freezeScanning());
 
         call.resolve();
@@ -165,6 +203,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void unfreezeScanning(PluginCall call) {
+        if (!ready(call, "unfreezeScanning")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.unfreezeScanning());
 
         call.resolve();
@@ -172,6 +213,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void captureImage(PluginCall call) {
+        if (!ready(call, "captureImage")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.captureImage());
 
         call.resolve();
@@ -181,31 +225,49 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     public void scanImage(PluginCall call) {
         String base64 = call.getString("base64");
         if (base64 == null) {
+            call.reject("Barkoder.scanImage(): missing or invalid argument 'base64'");
+            return;
+        }
+        if (!ready(call, "scanImage")) {
+            return;
+        }
+
+        // accept a data URL too ("data:image/png;base64,....": the browser's own form of a picture)
+        if (base64.startsWith("data:")) {
+            int comma = base64.indexOf(',');
+            if (comma >= 0) {
+                base64 = base64.substring(comma + 1);
+            }
+        }
+
+        final Bitmap image;
+        try {
+            byte[] imageData = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+            image = BitmapFactory.decodeByteArray(imageData, 0, imageData.length);
+        } catch (IllegalArgumentException ex) {
+            call.reject("Barkoder.scanImage(): 'base64' is not valid base64");
+            return;
+        }
+        if (image == null) {
+            call.reject("Barkoder.scanImage(): 'base64' is not a readable picture");
             return;
         }
 
         getBridge().getActivity().runOnUiThread(
-                () -> {
-                    byte[] imageData = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
-                    if (imageData == null) {
-                        return;
-                    }
+                () -> BarkoderHelper.scanImage(image, barkoderView.config, this, this.barkoderView.getContext()));
 
-                    Bitmap image = BitmapFactory.decodeByteArray(imageData, 0, imageData.length);
-                    if (image == null) {
-                        return;
-                    }
-
-                    BarkoderHelper.scanImage(image, barkoderView.config, this, this.barkoderView.getContext());
-                });
-
+        // the result arrives as a barkoderResultEvent
         call.resolve();
     }
 
     @PluginMethod
     public void setLocationLineColor(PluginCall call) {
+        if (!ready(call, "setLocationLineColor")) {
+            return;
+        }
         String hexColor = call.getString("value");
         if (hexColor == null) {
+            call.reject("Barkoder.setLocationLineColor(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(
@@ -216,8 +278,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setLocationLineWidth(PluginCall call) {
+        if (!ready(call, "setLocationLineWidth")) {
+            return;
+        }
         Float lineWidth = call.getFloat("value");
         if (lineWidth == null) {
+            call.reject("Barkoder.setLocationLineWidth(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setLocationLineWidth(lineWidth));
@@ -227,8 +293,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setRoiLineColor(PluginCall call) {
+        if (!ready(call, "setRoiLineColor")) {
+            return;
+        }
         String hexColor = call.getString("value");
         if (hexColor == null) {
+            call.reject("Barkoder.setRoiLineColor(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -239,8 +309,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setRoiLineWidth(PluginCall call) {
+        if (!ready(call, "setRoiLineWidth")) {
+            return;
+        }
         Float lineWidth = call.getFloat("value");
         if (lineWidth == null) {
+            call.reject("Barkoder.setRoiLineWidth(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setRoiLineWidth(lineWidth));
@@ -250,8 +324,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setRoiOverlayBackgroundColor(PluginCall call) {
+        if (!ready(call, "setRoiOverlayBackgroundColor")) {
+            return;
+        }
         String hexColor = call.getString("value");
         if (hexColor == null) {
+            call.reject("Barkoder.setRoiOverlayBackgroundColor(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(
@@ -262,8 +340,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setRoiCenterMark(PluginCall call) {
+        if (!ready(call, "setRoiCenterMark")) {
+            return;
+        }
         Integer index = call.getInt("value");
         if (index == null) {
+            call.reject("Barkoder.setRoiCenterMark(): missing or invalid argument 'value'");
             return;
         }
 
@@ -277,8 +359,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setCloseSessionOnResultEnabled(PluginCall call) {
+        if (!ready(call, "setCloseSessionOnResultEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setCloseSessionOnResultEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setCloseSessionOnResultEnabled(enabled));
@@ -288,8 +374,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setImageResultEnabled(PluginCall call) {
+        if (!ready(call, "setImageResultEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setImageResultEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setImageResultEnabled(enabled));
@@ -299,8 +389,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setLocationInImageResultEnabled(PluginCall call) {
+        if (!ready(call, "setLocationInImageResultEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setLocationInImageResultEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setLocationInImageResultEnabled(enabled));
@@ -309,29 +403,37 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     }
 
     @PluginMethod
-    public void setRegionOfInterest(PluginCall call) throws JSONException {
-        JSONObject arguments = call.getData();
-        Double left = arguments.getDouble("left");
-        Double width = arguments.getDouble("width");
-        Double top = arguments.getDouble("top");
-        Double height = arguments.getDouble("height");
+    public void setRegionOfInterest(PluginCall call) {
+        if (!ready(call, "setRegionOfInterest")) {
+            return;
+        }
+        try {
+            JSONObject arguments = call.getData();
+            Double left = arguments.getDouble("left");
+            Double width = arguments.getDouble("width");
+            Double top = arguments.getDouble("top");
+            Double height = arguments.getDouble("height");
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            try {
-                barkoderView.config.setRegionOfInterest(left.floatValue(), top.floatValue(), width.floatValue(),
-                        height.floatValue());
+            getBridge().getActivity().runOnUiThread(() -> {
+                try {
+                    barkoderView.config.setRegionOfInterest(left.floatValue(), top.floatValue(), width.floatValue(),
+                            height.floatValue());
 
-                call.resolve();
-            } catch (IllegalArgumentException ex) {
-                sendErrorReject(BarkoderPluginErrors.ROI_NOT_SET, ex.getMessage(), call);
-            }
-        });
+                    call.resolve();
+                } catch (IllegalArgumentException ex) {
+                    sendErrorReject(BarkoderPluginErrors.ROI_NOT_SET, ex.getMessage(), call);
+                }
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.setRegionOfInterest(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
     public void setThreadsLimit(PluginCall call) {
         Integer threadsLimit = call.getInt("value");
         if (threadsLimit == null) {
+            call.reject("Barkoder.setThreadsLimit(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> {
@@ -347,8 +449,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setLocationInPreviewEnabled(PluginCall call) {
+        if (!ready(call, "setLocationInPreviewEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setLocationInPreviewEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setLocationInPreviewEnabled(enabled));
@@ -358,8 +464,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setPinchToZoomEnabled(PluginCall call) {
+        if (!ready(call, "setPinchToZoomEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setPinchToZoomEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setPinchToZoomEnabled(enabled));
@@ -369,8 +479,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setRegionOfInterestVisible(PluginCall call) {
+        if (!ready(call, "setRegionOfInterestVisible")) {
+            return;
+        }
         Boolean regionOfInterestVisible = call.getBoolean("value");
         if (regionOfInterestVisible == null) {
+            call.reject("Barkoder.setRegionOfInterestVisible(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -381,8 +495,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setBarkoderResolution(PluginCall call) {
+        if (!ready(call, "setBarkoderResolution")) {
+            return;
+        }
         Integer resolutionIndex = call.getInt("value");
         if (resolutionIndex == null) {
+            call.reject("Barkoder.setBarkoderResolution(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> {
@@ -399,8 +517,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setBeepOnSuccessEnabled(PluginCall call) {
+        if (!ready(call, "setBeepOnSuccessEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setBeepOnSuccessEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setBeepOnSuccessEnabled(enabled));
@@ -410,8 +532,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setVibrateOnSuccessEnabled(PluginCall call) {
+        if (!ready(call, "setVibrateOnSuccessEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setVibrateOnSuccessEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setVibrateOnSuccessEnabled(enabled));
@@ -421,57 +547,72 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void showLogMessages(PluginCall call) {
-        Boolean show = call.getBoolean("value");
+        // The TypeScript definitions declare { enabled }; { value } was what the native code read, so both are accepted.
+        Boolean show = call.getBoolean("enabled");
         if (show == null) {
+            show = call.getBoolean("value");
+        }
+        if (show == null) {
+            call.reject("Barkoder.showLogMessages(): missing or invalid argument 'enabled'");
             return;
         }
 
-        // TODO: - Logic about log messages
-        // getBridge().getActivity().runOnUiThread(() -> );
-
+        // The SDK has no switch for its log output yet (BarkoderLog only writes), so there is nothing to turn on or off.
+        // The call is accepted and answered; it used to never answer.
         call.resolve();
     }
 
     @PluginMethod
-    public void setBarcodeTypeLengthRange(PluginCall call) throws JSONException {
-        JSONObject arguments = call.getData();
-        Integer barcodeTypeOrdinal = arguments.getInt("type");
-        Integer min = arguments.getInt("min");
-        Integer max = arguments.getInt("max");
+    public void setBarcodeTypeLengthRange(PluginCall call) {
+        if (!ready(call, "setBarcodeTypeLengthRange")) {
+            return;
+        }
+        try {
+            JSONObject arguments = call.getData();
+            Integer barcodeTypeOrdinal = arguments.getInt("type");
+            Integer min = arguments.getInt("min");
+            Integer max = arguments.getInt("max");
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            if (barcodeTypeOrdinal == Barkoder.BarcodeType.Code128.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Code93.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
-                try {
-                    final Barkoder.SpecificConfig specificConfig = BarkoderUtil
-                            .getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
-                                    barkoderView.config.getDecoderConfig());
+            getBridge().getActivity().runOnUiThread(() -> {
+                if (barcodeTypeOrdinal == Barkoder.BarcodeType.Code128.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Code93.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
+                    try {
+                        final Barkoder.SpecificConfig specificConfig = BarkoderUtil
+                                .getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
+                                        barkoderView.config.getDecoderConfig());
 
-                    if (specificConfig != null) {
-                        if (specificConfig.setLengthRange(min, max) == 0)
-                            call.resolve();
-                        else
-                            sendErrorReject(BarkoderPluginErrors.LENGTH_RANGE_NOT_VALID, null, call);
-                    } else {
-                        sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                        if (specificConfig != null) {
+                            if (specificConfig.setLengthRange(min, max) == 0)
+                                call.resolve();
+                            else
+                                sendErrorReject(BarkoderPluginErrors.LENGTH_RANGE_NOT_VALID, null, call);
+                        } else {
+                            sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                        }
+                    } catch (Exception ex) {
+                        sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
                     }
-                } catch (Exception ex) {
-                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
+                } else {
+                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_SUPPORTED, null, call);
                 }
-            } else {
-                sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_SUPPORTED, null, call);
-            }
-        });
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.setBarcodeTypeLengthRange(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
     public void setEncodingCharacterSet(PluginCall call) {
+        if (!ready(call, "setEncodingCharacterSet")) {
+            return;
+        }
         String characterSet = call.getString("value");
         if (characterSet == null) {
+            call.reject("Barkoder.setEncodingCharacterSet(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -482,8 +623,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setDecodingSpeed(PluginCall call) {
+        if (!ready(call, "setDecodingSpeed")) {
+            return;
+        }
         Integer decodingSpeedOrdinal = call.getInt("value");
         if (decodingSpeedOrdinal == null) {
+            call.reject("Barkoder.setDecodingSpeed(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -495,8 +640,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setFormattingType(PluginCall call) {
+        if (!ready(call, "setFormattingType")) {
+            return;
+        }
         Integer formattingTypeOrdinal = call.getInt("value");
         if (formattingTypeOrdinal == null) {
+            call.reject("Barkoder.setFormattingType(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -508,8 +657,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setCode11ChecksumType(PluginCall call) {
+        if (!ready(call, "setCode11ChecksumType")) {
+            return;
+        }
         Integer checksumTypeOrdinal = call.getInt("value");
         if (checksumTypeOrdinal == null) {
+            call.reject("Barkoder.setCode11ChecksumType(): missing or invalid argument 'value'");
             return;
         }
 
@@ -527,8 +680,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setMsiChecksumType(PluginCall call) {
+        if (!ready(call, "setMsiChecksumType")) {
+            return;
+        }
         Integer checksumTypeOrdinal = call.getInt("value");
         if (checksumTypeOrdinal == null) {
+            call.reject("Barkoder.setMsiChecksumType(): missing or invalid argument 'value'");
             return;
         }
 
@@ -546,8 +703,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setCode39ChecksumType(PluginCall call) {
+        if (!ready(call, "setCode39ChecksumType")) {
+            return;
+        }
         Integer checksumTypeOrdinal = call.getInt("value");
         if (checksumTypeOrdinal == null) {
+            call.reject("Barkoder.setCode39ChecksumType(): missing or invalid argument 'value'");
             return;
         }
 
@@ -564,34 +725,42 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     }
 
     @PluginMethod
-    public void setBarcodeTypeEnabled(PluginCall call) throws JSONException {
-        JSONObject arguments = call.getData();
-        Integer barcodeTypeOrdinal = arguments.getInt("type");
-        Boolean enabled = arguments.getBoolean("enabled");
+    public void setBarcodeTypeEnabled(PluginCall call) {
+        if (!ready(call, "setBarcodeTypeEnabled")) {
+            return;
+        }
+        try {
+            JSONObject arguments = call.getData();
+            Integer barcodeTypeOrdinal = arguments.getInt("type");
+            Boolean enabled = arguments.getBoolean("enabled");
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            try {
-                final Barkoder.SpecificConfig specificConfig = BarkoderUtil.getSpecificConfigRefFromBarcodeTypeOrdinal(
-                        barcodeTypeOrdinal,
-                        barkoderView.config.getDecoderConfig());
+            getBridge().getActivity().runOnUiThread(() -> {
+                try {
+                    final Barkoder.SpecificConfig specificConfig = BarkoderUtil.getSpecificConfigRefFromBarcodeTypeOrdinal(
+                            barcodeTypeOrdinal,
+                            barkoderView.config.getDecoderConfig());
 
-                if (specificConfig != null) {
-                    specificConfig.enabled = enabled;
+                    if (specificConfig != null) {
+                        specificConfig.enabled = enabled;
 
-                    call.resolve();
-                } else {
-                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                        call.resolve();
+                    } else {
+                        sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                    }
+                } catch (Exception ex) {
+                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
                 }
-            } catch (Exception ex) {
-                sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
-            }
-        });
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.setBarcodeTypeEnabled(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
     public void setMulticodeCachingEnabled(PluginCall call) {
         Boolean multicodeCachingEnabled = call.getBoolean("enabled");
         if (multicodeCachingEnabled == null) {
+            call.reject("Barkoder.setMulticodeCachingEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity()
@@ -604,6 +773,7 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     public void setMulticodeCachingDuration(PluginCall call) {
         Integer multicodeCachingDuration = call.getInt("value");
         if (multicodeCachingDuration == null) {
+            call.reject("Barkoder.setMulticodeCachingDuration(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -614,8 +784,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setMaximumResultsCount(PluginCall call) {
+        if (!ready(call, "setMaximumResultsCount")) {
+            return;
+        }
         Integer maximumResultsCount = call.getInt("value");
         if (maximumResultsCount == null) {
+            call.reject("Barkoder.setMaximumResultsCount(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -626,8 +800,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setBarcodeThumbnailOnResultEnabled(PluginCall call) {
+        if (!ready(call, "setBarcodeThumbnailOnResultEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setBarcodeThumbnailOnResultEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setThumbnailOnResultEnabled(enabled));
@@ -637,8 +815,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setThresholdBetweenDuplicatesScans(PluginCall call) {
+        if (!ready(call, "setThresholdBetweenDuplicatesScans")) {
+            return;
+        }
         Integer thresholdBetweenDuplicatesScans = call.getInt("value");
         if (thresholdBetweenDuplicatesScans == null) {
+            call.reject("Barkoder.setThresholdBetweenDuplicatesScans(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(
@@ -649,8 +831,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setUpcEanDeblurEnabled(PluginCall call) {
+        if (!ready(call, "setUpcEanDeblurEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setUpcEanDeblurEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().upcEanDeblur = enabled);
@@ -660,8 +846,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setMisshaped1DEnabled(PluginCall call) {
+        if (!ready(call, "setMisshaped1DEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setMisshaped1DEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity()
@@ -672,8 +862,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setEnableVINRestrictions(PluginCall call) {
+        if (!ready(call, "setEnableVINRestrictions")) {
+            return;
+        }
         Boolean enableVINRestrictions = call.getBoolean("value");
         if (enableVINRestrictions == null) {
+            call.reject("Barkoder.setEnableVINRestrictions(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(
@@ -684,8 +878,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setDatamatrixDpmModeEnabled(PluginCall call) {
+        if (!ready(call, "setDatamatrixDpmModeEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setDatamatrixDpmModeEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity()
@@ -696,8 +894,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setQrDpmModeEnabled(PluginCall call) {
+        if (!ready(call, "setQrDpmModeEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setQrDpmModeEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity()
@@ -708,8 +910,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setQrMultiPartMergeEnabled(PluginCall call) {
+        if (!ready(call, "setQrMultiPartMergeEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setQrMultiPartMergeEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().QR.multiPartMerge = enabled);
@@ -719,8 +925,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setQrMicroDpmModeEnabled(PluginCall call) {
+        if (!ready(call, "setQrMicroDpmModeEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setQrMicroDpmModeEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity()
@@ -731,8 +941,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void configureBarkoder(PluginCall call) {
+        if (!ready(call, "configureBarkoder")) {
+            return;
+        }
         JSONObject configAsJson = call.getObject("barkoderConfig");
         if (configAsJson == null) {
+            call.reject("Barkoder.configureBarkoder(): missing or invalid argument 'barkoderConfig'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> {
@@ -823,8 +1037,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setIdDocumentMasterChecksumEnabled(PluginCall call) {
+        if (!ready(call, "setIdDocumentMasterChecksumEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
         if (enabled == null) {
+            call.reject("Barkoder.setIdDocumentMasterChecksumEnabled(): missing or invalid argument 'enabled'");
             return;
         }
         getBridge().getActivity()
@@ -835,8 +1053,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setUPCEexpandToUPCA(PluginCall call) {
+        if (!ready(call, "setUPCEexpandToUPCA")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
         if (value == null) {
+            call.reject("Barkoder.setUPCEexpandToUPCA(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -847,8 +1069,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setUPCE1expandToUPCA(PluginCall call) {
+        if (!ready(call, "setUPCE1expandToUPCA")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
         if (value == null) {
+            call.reject("Barkoder.setUPCE1expandToUPCA(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -858,31 +1084,48 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     }
 
     @PluginMethod
-    public void setCustomOption(PluginCall call) throws JSONException {
-        JSONObject arguments = call.getData();
-        String option = arguments.getString("option");
-        Integer value = arguments.getInt("value");
+    public void setCustomOption(PluginCall call) {
+        if (!ready(call, "setCustomOption")) {
+            return;
+        }
+        try {
+            JSONObject arguments = call.getData();
+            String option = arguments.getString("option");
+            Integer value = arguments.getInt("value");
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            Barkoder.SetCustomOption(barkoderView.config.getDecoderConfig(), option, value);
-        });
+            getBridge().getActivity().runOnUiThread(() -> {
+                Barkoder.SetCustomOption(barkoderView.config.getDecoderConfig(), option, value);
+                call.resolve();
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.setCustomOption(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
-    public void setCustomOptionGlobal(PluginCall call) throws JSONException {
-        JSONObject arguments = call.getData();
-        String option = arguments.getString("option");
-        Integer value = arguments.getInt("value");
+    public void setCustomOptionGlobal(PluginCall call) {
+        try {
+            JSONObject arguments = call.getData();
+            String option = arguments.getString("option");
+            Integer value = arguments.getInt("value");
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            Barkoder.SetCustomOptionGlobal(option, value);
-        });
+            getBridge().getActivity().runOnUiThread(() -> {
+                Barkoder.SetCustomOptionGlobal(option, value);
+                call.resolve();
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.setCustomOptionGlobal(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
     public void setMatchFilter(PluginCall call) {
+        if (!ready(call, "setMatchFilter")) {
+            return;
+        }
         String value = call.getString("value");
         if (value == null) {
+            call.reject("Barkoder.setMatchFilter(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -893,8 +1136,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setReturnOnlyMatchedResults(PluginCall call) {
+        if (!ready(call, "setReturnOnlyMatchedResults")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
         if (value == null) {
+            call.reject("Barkoder.setReturnOnlyMatchedResults(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -905,8 +1152,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setScanningIndicatorColor(PluginCall call) {
+        if (!ready(call, "setScanningIndicatorColor")) {
+            return;
+        }
         String hexColor = call.getString("value");
         if (hexColor == null) {
+            call.reject("Barkoder.setScanningIndicatorColor(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity()
@@ -917,8 +1168,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setScanningIndicatorWidth(PluginCall call) {
+        if (!ready(call, "setScanningIndicatorWidth")) {
+            return;
+        }
         Float lineWidth = call.getFloat("value");
         if (lineWidth == null) {
+            call.reject("Barkoder.setScanningIndicatorWidth(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setScanningIndicatorWidth(lineWidth));
@@ -928,8 +1183,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setScanningIndicatorAnimation(PluginCall call) {
+        if (!ready(call, "setScanningIndicatorAnimation")) {
+            return;
+        }
         Integer animation = call.getInt("value");
         if (animation == null) {
+            call.reject("Barkoder.setScanningIndicatorAnimation(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setScanningIndicatorAnimation(animation));
@@ -939,8 +1198,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setScanningIndicatorAlwaysVisible(PluginCall call) {
+        if (!ready(call, "setScanningIndicatorAlwaysVisible")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
         if (value == null) {
+            call.reject("Barkoder.setScanningIndicatorAlwaysVisible(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setScanningIndicatorAlwaysVisible(value));
@@ -950,8 +1213,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setDynamicExposure(PluginCall call) {
+        if (!ready(call, "setDynamicExposure")) {
+            return;
+        }
         Integer dynamicExposure = call.getInt("value");
         if (dynamicExposure == null) {
+            call.reject("Barkoder.setDynamicExposure(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.setDynamicExposure(dynamicExposure));
@@ -961,8 +1228,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setCentricFocusAndExposure(PluginCall call) {
+        if (!ready(call, "setCentricFocusAndExposure")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
         if (value == null) {
+            call.reject("Barkoder.setCentricFocusAndExposure(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.setCentricFocusAndExposure(value));
@@ -972,8 +1243,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setEnableComposite(PluginCall call) {
+        if (!ready(call, "setEnableComposite")) {
+            return;
+        }
         Integer value = call.getInt("value");
         if (value == null) {
+            call.reject("Barkoder.setEnableComposite(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().enableComposite = value);
@@ -983,8 +1258,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setVideoStabilization(PluginCall call) {
+        if (!ready(call, "setVideoStabilization")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
         if (value == null) {
+            call.reject("Barkoder.setVideoStabilization(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.setVideoStabilization(value));
@@ -994,6 +1273,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setCamera(PluginCall call) {
+        if (!ready(call, "setCamera")) {
+            return;
+        }
         Integer value = call.getInt("value");
 
         if (value == null || value < 0 || value >= BarkoderCameraPosition.values().length) {
@@ -1011,8 +1293,12 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setPreviewMirrored(PluginCall call) {
+        if (!ready(call, "setPreviewMirrored")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
         if (value == null) {
+            call.reject("Barkoder.setPreviewMirrored(): missing or invalid argument 'value'");
             return;
         }
         getBridge().getActivity().runOnUiThread(() -> barkoderView.setPreviewMirrored(value));
@@ -1022,8 +1308,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setShowDuplicatesLocations(PluginCall call) {
+        if (!ready(call, "setShowDuplicatesLocations")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
-        if (value == null) return;
+        if (value == null) {
+            call.reject("Barkoder.setShowDuplicatesLocations(): missing or invalid argument 'value'");
+            return;
+        }
 
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.config.setShowDuplicatesLocations(value);
@@ -1034,8 +1326,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARMode(PluginCall call) {
+        if (!ready(call, "setARMode")) {
+            return;
+        }
       Integer index = call.getInt("value");
-      if (index == null) return;
+      if (index == null) {
+          call.reject("Barkoder.setARMode(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         BarkoderARMode bkdARMode = BarkoderARMode.values()[index];
@@ -1047,8 +1345,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARResultDisappearanceDelayMs(PluginCall call) {
+        if (!ready(call, "setARResultDisappearanceDelayMs")) {
+            return;
+        }
       Integer value = call.getInt("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARResultDisappearanceDelayMs(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setResultDisappearanceDelayMs(value);
@@ -1059,8 +1363,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARLocationTransitionSpeed(PluginCall call) {
+        if (!ready(call, "setARLocationTransitionSpeed")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARLocationTransitionSpeed(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setLocationTransitionSpeed(value);
@@ -1071,8 +1381,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setAROverlayRefresh(PluginCall call) {
+        if (!ready(call, "setAROverlayRefresh")) {
+            return;
+        }
       Integer index = call.getInt("value");
-      if (index == null) return;
+      if (index == null) {
+          call.reject("Barkoder.setAROverlayRefresh(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         BarkoderAROverlayRefresh bkdOverlayRefresh = BarkoderAROverlayRefresh.values()[index];
@@ -1084,8 +1400,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARSelectedLocationColor(PluginCall call) {
+        if (!ready(call, "setARSelectedLocationColor")) {
+            return;
+        }
       String hex = call.getString("value");
-      if (hex == null) return;
+      if (hex == null) {
+          call.reject("Barkoder.setARSelectedLocationColor(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setSelectedLocationColor(BarkoderUtil.hexColorToIntColor(hex));
@@ -1096,8 +1418,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARNonSelectedLocationColor(PluginCall call) {
+        if (!ready(call, "setARNonSelectedLocationColor")) {
+            return;
+        }
       String hex = call.getString("value");
-      if (hex == null) return;
+      if (hex == null) {
+          call.reject("Barkoder.setARNonSelectedLocationColor(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setNonSelectedLocationColor(BarkoderUtil.hexColorToIntColor(hex));
@@ -1108,8 +1436,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARSelectedLocationLineWidth(PluginCall call) {
+        if (!ready(call, "setARSelectedLocationLineWidth")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARSelectedLocationLineWidth(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setSelectedLocationLineWidth(value);
@@ -1120,8 +1454,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARNonSelectedLocationLineWidth(PluginCall call) {
+        if (!ready(call, "setARNonSelectedLocationLineWidth")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARNonSelectedLocationLineWidth(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setNonSelectedLocationLineWidth(value);
@@ -1132,8 +1472,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARLocationType(PluginCall call) {
+        if (!ready(call, "setARLocationType")) {
+            return;
+        }
       Integer index = call.getInt("value");
-      if (index == null) return;
+      if (index == null) {
+          call.reject("Barkoder.setARLocationType(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         BarkoderARLocationType bkdARLocationType = BarkoderARLocationType.values()[index];
@@ -1145,8 +1491,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARDoubleTapToFreezeEnabled(PluginCall call) {
+        if (!ready(call, "setARDoubleTapToFreezeEnabled")) {
+            return;
+        }
       Boolean enabled = call.getBoolean("enabled");
-      if (enabled == null) return;
+      if (enabled == null) {
+          call.reject("Barkoder.setARDoubleTapToFreezeEnabled(): missing or invalid argument 'enabled'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setDoubleTapToFreezeEnabled(enabled);
@@ -1157,8 +1509,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARImageResultEnabled(PluginCall call) {
+        if (!ready(call, "setARImageResultEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
-        if (enabled == null) return;
+        if (enabled == null) {
+            call.reject("Barkoder.setARImageResultEnabled(): missing or invalid argument 'enabled'");
+            return;
+        }
 
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.config.getArConfig().setImageResultEnabled(enabled);
@@ -1169,8 +1527,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARBarcodeThumbnailOnResultEnabled(PluginCall call) {
+        if (!ready(call, "setARBarcodeThumbnailOnResultEnabled")) {
+            return;
+        }
         Boolean enabled = call.getBoolean("enabled");
-        if (enabled == null) return;
+        if (enabled == null) {
+            call.reject("Barkoder.setARBarcodeThumbnailOnResultEnabled(): missing or invalid argument 'enabled'");
+            return;
+        }
 
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.config.getArConfig().setBarcodeThumbnailOnResultEnabled(enabled);
@@ -1181,8 +1545,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARResultLimit(PluginCall call) {
+        if (!ready(call, "setARResultLimit")) {
+            return;
+        }
       Integer value = call.getInt("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARResultLimit(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setResultLimit(value);
@@ -1193,8 +1563,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARContinueScanningOnLimit(PluginCall call) {
+        if (!ready(call, "setARContinueScanningOnLimit")) {
+            return;
+        }
       Boolean value = call.getBoolean("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARContinueScanningOnLimit(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setContinueScanningOnLimit(value);
@@ -1205,8 +1581,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setAREmitResultsAtSessionEndOnly(PluginCall call) {
+        if (!ready(call, "setAREmitResultsAtSessionEndOnly")) {
+            return;
+        }
       Boolean value = call.getBoolean("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setAREmitResultsAtSessionEndOnly(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setEmitResultsAtSessionEndOnly(value);
@@ -1217,8 +1599,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderHeight(PluginCall call) {
+        if (!ready(call, "setARHeaderHeight")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARHeaderHeight(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderHeight(value);
@@ -1229,8 +1617,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderShowMode(PluginCall call) {
+        if (!ready(call, "setARHeaderShowMode")) {
+            return;
+        }
       Integer index = call.getInt("value");
-      if (index == null) return;
+      if (index == null) {
+          call.reject("Barkoder.setARHeaderShowMode(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         BarkoderARHeaderShowMode bkdARHeaderShowMode = BarkoderARHeaderShowMode.values()[index];
@@ -1242,8 +1636,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderMaxTextHeight(PluginCall call) {
+        if (!ready(call, "setARHeaderMaxTextHeight")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARHeaderMaxTextHeight(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderMaxTextHeight(value);
@@ -1254,8 +1654,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderMinTextHeight(PluginCall call) {
+        if (!ready(call, "setARHeaderMinTextHeight")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARHeaderMinTextHeight(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderMinTextHeight(value);
@@ -1266,8 +1672,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderTextColorSelected(PluginCall call) {
+        if (!ready(call, "setARHeaderTextColorSelected")) {
+            return;
+        }
       String hex = call.getString("value");
-      if (hex == null) return;
+      if (hex == null) {
+          call.reject("Barkoder.setARHeaderTextColorSelected(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderTextColorSelected(BarkoderUtil.hexColorToIntColor(hex));
@@ -1278,8 +1690,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderTextColorNonSelected(PluginCall call) {
+        if (!ready(call, "setARHeaderTextColorNonSelected")) {
+            return;
+        }
       String hex = call.getString("value");
-      if (hex == null) return;
+      if (hex == null) {
+          call.reject("Barkoder.setARHeaderTextColorNonSelected(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderTextColorNonSelected(BarkoderUtil.hexColorToIntColor(hex));
@@ -1290,8 +1708,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderHorizontalTextMargin(PluginCall call) {
+        if (!ready(call, "setARHeaderHorizontalTextMargin")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARHeaderHorizontalTextMargin(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderHorizontalTextMargin(value);
@@ -1302,8 +1726,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderVerticalTextMargin(PluginCall call) {
+        if (!ready(call, "setARHeaderVerticalTextMargin")) {
+            return;
+        }
       Float value = call.getFloat("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARHeaderVerticalTextMargin(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderVerticalTextMargin(value);
@@ -1314,8 +1744,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARHeaderTextFormat(PluginCall call) {
+        if (!ready(call, "setARHeaderTextFormat")) {
+            return;
+        }
       String value = call.getString("value");
-      if (value == null) return;
+      if (value == null) {
+          call.reject("Barkoder.setARHeaderTextFormat(): missing or invalid argument 'value'");
+          return;
+      }
 
       getBridge().getActivity().runOnUiThread(() -> {
         barkoderView.config.getArConfig().setHeaderTextFormat(value);
@@ -1326,8 +1762,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARReturnOnlyMatchedResults(PluginCall call) {
+        if (!ready(call, "setARReturnOnlyMatchedResults")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
-        if (value == null) return;
+        if (value == null) {
+            call.reject("Barkoder.setARReturnOnlyMatchedResults(): missing or invalid argument 'value'");
+            return;
+        }
 
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.config.getArConfig().setReturnOnlyMatchedResults(value);
@@ -1338,8 +1780,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setARDisplayOnlyMatchedResults(PluginCall call) {
+        if (!ready(call, "setARDisplayOnlyMatchedResults")) {
+            return;
+        }
         Boolean value = call.getBoolean("value");
-        if (value == null) return;
+        if (value == null) {
+            call.reject("Barkoder.setARDisplayOnlyMatchedResults(): missing or invalid argument 'value'");
+            return;
+        }
 
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.config.getArConfig().setDisplayOnlyMatchedResults(value);
@@ -1349,169 +1797,193 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     }
 
     @PluginMethod
-    public void configureCloseButton(PluginCall call) throws JSONException {
-        final JSONObject data = call.getData();
+    public void configureCloseButton(PluginCall call) {
+        if (!ready(call, "configureCloseButton")) {
+            return;
+        }
+        try {
+            final JSONObject data = call.getData();
 
-        final boolean visible = data.getBoolean("visible");
-        final float positionX = (float) data.getDouble("positionX");
-        final float positionY = (float) data.getDouble("positionY");
-        final Float iconSize = (!data.isNull("iconSize") && data.has("iconSize"))
-                ? (float) data.getDouble("iconSize") : null;
+            final boolean visible = data.getBoolean("visible");
+            final float positionX = (float) data.getDouble("positionX");
+            final float positionY = (float) data.getDouble("positionY");
+            final Float iconSize = (!data.isNull("iconSize") && data.has("iconSize"))
+                    ? (float) data.getDouble("iconSize") : null;
 
-        final String tintHex = (!data.isNull("tintColor") && data.has("tintColor")) ? data.getString("tintColor") : null;
-        final String bgHex   = (!data.isNull("backgroundColor") && data.has("backgroundColor")) ? data.getString("backgroundColor") : null;
+            final String tintHex = (!data.isNull("tintColor") && data.has("tintColor")) ? data.getString("tintColor") : null;
+            final String bgHex   = (!data.isNull("backgroundColor") && data.has("backgroundColor")) ? data.getString("backgroundColor") : null;
 
-        final Integer tintColor = BarkoderUtil.hexColorToIntColorOrNull(tintHex);
-        final Integer backgroundColor = BarkoderUtil.hexColorToIntColorOrNull(bgHex);
+            final Integer tintColor = BarkoderUtil.hexColorToIntColorOrNull(tintHex);
+            final Integer backgroundColor = BarkoderUtil.hexColorToIntColorOrNull(bgHex);
 
-        final Float cornerRadius = (!data.isNull("cornerRadius") && data.has("cornerRadius"))
-                ? (float) data.getDouble("cornerRadius") : null;
+            final Float cornerRadius = (!data.isNull("cornerRadius") && data.has("cornerRadius"))
+                    ? (float) data.getDouble("cornerRadius") : null;
 
-        final Float padding = (!data.isNull("padding") && data.has("padding"))
-                ? (float) data.getDouble("padding") : null;
+            final Float padding = (!data.isNull("padding") && data.has("padding"))
+                    ? (float) data.getDouble("padding") : null;
 
-        final Boolean useCustomIcon = (!data.isNull("useCustomIcon") && data.has("useCustomIcon"))
-                ? data.getBoolean("useCustomIcon") : null;
+            final Boolean useCustomIcon = (!data.isNull("useCustomIcon") && data.has("useCustomIcon"))
+                    ? data.getBoolean("useCustomIcon") : null;
 
-        final String base64CustomIcon = (!data.isNull("customIcon") && data.has("customIcon"))
-                ? data.getString("customIcon") : null;
+            final String base64CustomIcon = (!data.isNull("customIcon") && data.has("customIcon"))
+                    ? data.getString("customIcon") : null;
 
-        final Bitmap customIcon = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIcon);
+            final Bitmap customIcon = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIcon);
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            barkoderView.configureCloseButton(
-                    visible,
-                    new float[]{ positionX, positionY },
-                    iconSize,
-                    tintColor,
-                    backgroundColor,
-                    cornerRadius,
-                    padding,
-                    useCustomIcon,
-                    customIcon,
-                    () -> {
-                        notifyListeners("barkoderCloseButtonTappedEvent", new JSObject());
-                    }
-            );
-            call.resolve();
-        });
+            getBridge().getActivity().runOnUiThread(() -> {
+                barkoderView.configureCloseButton(
+                        visible,
+                        new float[]{ positionX, positionY },
+                        iconSize,
+                        tintColor,
+                        backgroundColor,
+                        cornerRadius,
+                        padding,
+                        useCustomIcon,
+                        customIcon,
+                        () -> {
+                            notifyListeners("barkoderCloseButtonTappedEvent", new JSObject());
+                        }
+                );
+                call.resolve();
+            });
 
+        } catch (JSONException e) {
+            call.reject("Barkoder.configureCloseButton(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
-    public void configureFlashButton(PluginCall call) throws JSONException {
-        final JSONObject data = call.getData();
+    public void configureFlashButton(PluginCall call) {
+        if (!ready(call, "configureFlashButton")) {
+            return;
+        }
+        try {
+            final JSONObject data = call.getData();
 
-        final boolean visible = data.getBoolean("visible");
-        final float positionX = (float) data.getDouble("positionX");
-        final float positionY = (float) data.getDouble("positionY");
+            final boolean visible = data.getBoolean("visible");
+            final float positionX = (float) data.getDouble("positionX");
+            final float positionY = (float) data.getDouble("positionY");
 
-        final Float iconSize = (!data.isNull("iconSize") && data.has("iconSize"))
-                ? (float) data.getDouble("iconSize") : null;
+            final Float iconSize = (!data.isNull("iconSize") && data.has("iconSize"))
+                    ? (float) data.getDouble("iconSize") : null;
 
-        final String tintHex = (!data.isNull("tintColor") && data.has("tintColor")) ? data.getString("tintColor") : null;
-        final String bgHex   = (!data.isNull("backgroundColor") && data.has("backgroundColor")) ? data.getString("backgroundColor") : null;
+            final String tintHex = (!data.isNull("tintColor") && data.has("tintColor")) ? data.getString("tintColor") : null;
+            final String bgHex   = (!data.isNull("backgroundColor") && data.has("backgroundColor")) ? data.getString("backgroundColor") : null;
 
-        final Integer tintColor = BarkoderUtil.hexColorToIntColorOrNull(tintHex);
-        final Integer backgroundColor = BarkoderUtil.hexColorToIntColorOrNull(bgHex);
+            final Integer tintColor = BarkoderUtil.hexColorToIntColorOrNull(tintHex);
+            final Integer backgroundColor = BarkoderUtil.hexColorToIntColorOrNull(bgHex);
 
-        final Float cornerRadius = (!data.isNull("cornerRadius") && data.has("cornerRadius"))
-                ? (float) data.getDouble("cornerRadius") : null;
+            final Float cornerRadius = (!data.isNull("cornerRadius") && data.has("cornerRadius"))
+                    ? (float) data.getDouble("cornerRadius") : null;
 
-        final Float padding = (!data.isNull("padding") && data.has("padding"))
-                ? (float) data.getDouble("padding") : null;
+            final Float padding = (!data.isNull("padding") && data.has("padding"))
+                    ? (float) data.getDouble("padding") : null;
 
-        final Boolean useCustomIcon = (!data.isNull("useCustomIcon") && data.has("useCustomIcon"))
-                ? data.getBoolean("useCustomIcon") : null;
+            final Boolean useCustomIcon = (!data.isNull("useCustomIcon") && data.has("useCustomIcon"))
+                    ? data.getBoolean("useCustomIcon") : null;
 
-        final String base64CustomIconFlashOn = (!data.isNull("customIconFlashOn") && data.has("customIconFlashOn"))
-                ? data.getString("customIconFlashOn") : null;
+            final String base64CustomIconFlashOn = (!data.isNull("customIconFlashOn") && data.has("customIconFlashOn"))
+                    ? data.getString("customIconFlashOn") : null;
 
-        final String base64CustomIconFlashOff = (!data.isNull("customIconFlashOff") && data.has("customIconFlashOff"))
-                ? data.getString("customIconFlashOff") : null;
+            final String base64CustomIconFlashOff = (!data.isNull("customIconFlashOff") && data.has("customIconFlashOff"))
+                    ? data.getString("customIconFlashOff") : null;
 
-        final Bitmap customIconFlashOn = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconFlashOn);
-        final Bitmap customIconFlashOff = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconFlashOff);
+            final Bitmap customIconFlashOn = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconFlashOn);
+            final Bitmap customIconFlashOff = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconFlashOff);
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            barkoderView.configureFlashButton(
-                    visible,
-                    new float[]{ positionX, positionY },
-                    iconSize,
-                    tintColor,
-                    backgroundColor,
-                    cornerRadius,
-                    padding,
-                    useCustomIcon,
-                    customIconFlashOn,
-                    customIconFlashOff
-            );
-            call.resolve();
-        });
+            getBridge().getActivity().runOnUiThread(() -> {
+                barkoderView.configureFlashButton(
+                        visible,
+                        new float[]{ positionX, positionY },
+                        iconSize,
+                        tintColor,
+                        backgroundColor,
+                        cornerRadius,
+                        padding,
+                        useCustomIcon,
+                        customIconFlashOn,
+                        customIconFlashOff
+                );
+                call.resolve();
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.configureFlashButton(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
-    public void configureZoomButton(PluginCall call) throws JSONException {
-        final JSONObject data = call.getData();
+    public void configureZoomButton(PluginCall call) {
+        if (!ready(call, "configureZoomButton")) {
+            return;
+        }
+        try {
+            final JSONObject data = call.getData();
 
-        final boolean visible = data.getBoolean("visible");
+            final boolean visible = data.getBoolean("visible");
 
-        final float positionX = (float) data.getDouble("positionX");
-        final float positionY = (float) data.getDouble("positionY");
+            final float positionX = (float) data.getDouble("positionX");
+            final float positionY = (float) data.getDouble("positionY");
 
-        final Float iconSize = (!data.isNull("iconSize") && data.has("iconSize"))
-                ? (float) data.getDouble("iconSize") : null;
+            final Float iconSize = (!data.isNull("iconSize") && data.has("iconSize"))
+                    ? (float) data.getDouble("iconSize") : null;
 
-        final String tintHex = (!data.isNull("tintColor") && data.has("tintColor")) ? data.getString("tintColor") : null;
-        final String bgHex   = (!data.isNull("backgroundColor") && data.has("backgroundColor")) ? data.getString("backgroundColor") : null;
+            final String tintHex = (!data.isNull("tintColor") && data.has("tintColor")) ? data.getString("tintColor") : null;
+            final String bgHex   = (!data.isNull("backgroundColor") && data.has("backgroundColor")) ? data.getString("backgroundColor") : null;
 
-        final Integer tintColor = BarkoderUtil.hexColorToIntColorOrNull(tintHex);
-        final Integer backgroundColor = BarkoderUtil.hexColorToIntColorOrNull(bgHex);
+            final Integer tintColor = BarkoderUtil.hexColorToIntColorOrNull(tintHex);
+            final Integer backgroundColor = BarkoderUtil.hexColorToIntColorOrNull(bgHex);
 
-        final Float cornerRadius = (!data.isNull("cornerRadius") && data.has("cornerRadius"))
-                ? (float) data.getDouble("cornerRadius") : null;
+            final Float cornerRadius = (!data.isNull("cornerRadius") && data.has("cornerRadius"))
+                    ? (float) data.getDouble("cornerRadius") : null;
 
-        final Float padding = (!data.isNull("padding") && data.has("padding"))
-                ? (float) data.getDouble("padding") : null;
+            final Float padding = (!data.isNull("padding") && data.has("padding"))
+                    ? (float) data.getDouble("padding") : null;
 
-        final Boolean useCustomIcon = (!data.isNull("useCustomIcon") && data.has("useCustomIcon"))
-                ? data.getBoolean("useCustomIcon") : null;
+            final Boolean useCustomIcon = (!data.isNull("useCustomIcon") && data.has("useCustomIcon"))
+                    ? data.getBoolean("useCustomIcon") : null;
 
-        final String base64CustomIconZoomedIn = (!data.isNull("customIconZoomedIn") && data.has("customIconZoomedIn"))
-                ? data.getString("customIconZoomedIn") : null;
+            final String base64CustomIconZoomedIn = (!data.isNull("customIconZoomedIn") && data.has("customIconZoomedIn"))
+                    ? data.getString("customIconZoomedIn") : null;
 
-        final String base64CustomIconZoomedOut = (!data.isNull("customIconZoomedOut") && data.has("customIconZoomedOut"))
-                ? data.getString("customIconZoomedOut") : null;
+            final String base64CustomIconZoomedOut = (!data.isNull("customIconZoomedOut") && data.has("customIconZoomedOut"))
+                    ? data.getString("customIconZoomedOut") : null;
 
-        final Float zoomedInFactor = (!data.isNull("zoomedInFactor") && data.has("zoomedInFactor"))
-                ? (float) data.getDouble("zoomedInFactor") : null;
-        final Float zoomedOutFactor = (!data.isNull("zoomedOutFactor") && data.has("zoomedOutFactor"))
-                ? (float) data.getDouble("zoomedOutFactor") : null;
+            final Float zoomedInFactor = (!data.isNull("zoomedInFactor") && data.has("zoomedInFactor"))
+                    ? (float) data.getDouble("zoomedInFactor") : null;
+            final Float zoomedOutFactor = (!data.isNull("zoomedOutFactor") && data.has("zoomedOutFactor"))
+                    ? (float) data.getDouble("zoomedOutFactor") : null;
 
-        final Bitmap customIconZoomedIn = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconZoomedIn);
-        final Bitmap customIconZoomedOut = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconZoomedOut);
+            final Bitmap customIconZoomedIn = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconZoomedIn);
+            final Bitmap customIconZoomedOut = BarkoderUtil.decodeBase64BitmapOrNull(base64CustomIconZoomedOut);
 
-        getBridge().getActivity().runOnUiThread(() -> {
-            barkoderView.configureZoomButton(
-                    visible,
-                    new float[]{ positionX, positionY },
-                    iconSize,
-                    tintColor,
-                    backgroundColor,
-                    cornerRadius,
-                    padding,
-                    useCustomIcon,
-                    customIconZoomedIn,
-                    customIconZoomedOut,
-                    zoomedInFactor,
-                    zoomedOutFactor
-            );
-            call.resolve();
-        });
+            getBridge().getActivity().runOnUiThread(() -> {
+                barkoderView.configureZoomButton(
+                        visible,
+                        new float[]{ positionX, positionY },
+                        iconSize,
+                        tintColor,
+                        backgroundColor,
+                        cornerRadius,
+                        padding,
+                        useCustomIcon,
+                        customIconZoomedIn,
+                        customIconZoomedOut,
+                        zoomedInFactor,
+                        zoomedOutFactor
+                );
+                call.resolve();
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.configureZoomButton(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
     public void selectVisibleBarcodes(PluginCall call) {
+        if (!ready(call, "selectVisibleBarcodes")) {
+            return;
+        }
         barkoderView.selectVisibleBarcodes();
 
         call.resolve();
@@ -1519,6 +1991,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void resetARCache(PluginCall call) {
+        if (!ready(call, "resetARCache")) {
+            return;
+        }
         barkoderView.resetArCache();
 
         call.resolve();
@@ -1526,8 +2001,14 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void setPowerSavingMode(PluginCall call) {
+        if (!ready(call, "setPowerSavingMode")) {
+            return;
+        }
         Integer value = call.getInt("value");
-        if (value == null) return;
+        if (value == null) {
+            call.reject("Barkoder.setPowerSavingMode(): missing or invalid argument 'value'");
+            return;
+        }
 
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.config.setPowerSavingMode(value);
@@ -1540,6 +2021,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isFlashAvailable(PluginCall call) {
+        if (!ready(call, "isFlashAvailable")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.isFlashAvailable(value -> call.resolve(toJSObjectBool("isFlashAvailable", value)));
         });
@@ -1547,6 +2031,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isCloseSessionOnResultEnabled(PluginCall call) {
+        if (!ready(call, "isCloseSessionOnResultEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isCloseSessionOnResultEnabled",
                     barkoderView.config.isCloseSessionOnResultEnabled()));
@@ -1555,6 +2042,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isImageResultEnabled(PluginCall call) {
+        if (!ready(call, "isImageResultEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isImageResultEnabled", barkoderView.config.isImageResultEnabled()));
         });
@@ -1562,6 +2052,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isLocationInImageResultEnabled(PluginCall call) {
+        if (!ready(call, "isLocationInImageResultEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isLocationInImageResultEnabled",
                     barkoderView.config.isLocationInImageResultEnabled()));
@@ -1570,6 +2063,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isLocationInPreviewEnabled(PluginCall call) {
+        if (!ready(call, "isLocationInPreviewEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(
                     toJSObjectBool("isLocationInPreviewEnabled", barkoderView.config.isLocationInPreviewEnabled()));
@@ -1578,6 +2074,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isPinchToZoomEnabled(PluginCall call) {
+        if (!ready(call, "isPinchToZoomEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isPinchToZoomEnabled", barkoderView.config.isPinchToZoomEnabled()));
         });
@@ -1585,6 +2084,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isPreviewMirrored(PluginCall call) {
+        if (!ready(call, "isPreviewMirrored")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isPreviewMirrored", barkoderView.isPreviewMirrored()));
         });
@@ -1592,6 +2094,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isRegionOfInterestVisible(PluginCall call) {
+        if (!ready(call, "isRegionOfInterestVisible")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isRegionOfInterestVisible", barkoderView.config.isRegionOfInterestVisible()));
         });
@@ -1599,6 +2104,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isBeepOnSuccessEnabled(PluginCall call) {
+        if (!ready(call, "isBeepOnSuccessEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isBeepOnSuccessEnabled", barkoderView.config.isBeepOnSuccessEnabled()));
         });
@@ -1606,6 +2114,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isVibrateOnSuccessEnabled(PluginCall call) {
+        if (!ready(call, "isVibrateOnSuccessEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isVibrateOnSuccessEnabled", barkoderView.config.isVibrateOnSuccessEnabled()));
         });
@@ -1627,6 +2138,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getLocationLineColorHex(PluginCall call) {
+        if (!ready(call, "getLocationLineColorHex")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             String hexColor = String.format("#%08X", barkoderView.config.getLocationLineColor());
             call.resolve(toJSObjectString("locationLineColorHex", hexColor));
@@ -1635,6 +2149,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getRoiLineColorHex(PluginCall call) {
+        if (!ready(call, "getRoiLineColorHex")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             String hexColor = String.format("#%08X", barkoderView.config.getRoiLineColor());
             call.resolve(toJSObjectString("roiLineColorHex", hexColor));
@@ -1643,6 +2160,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getRoiOverlayBackgroundColorHex(PluginCall call) {
+        if (!ready(call, "getRoiOverlayBackgroundColorHex")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             String hexColor = String.format("#%08X", barkoderView.config.getRoiOverlayBackgroundColor());
             call.resolve(toJSObjectString("roiOverlayBackgroundColorHex", hexColor));
@@ -1651,6 +2171,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getRoiCenterMark(PluginCall call) {
+        if (!ready(call, "getRoiCenterMark")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("roiCenterMark", barkoderView.config.getRoiCenterMark().ordinal()));
         });
@@ -1658,6 +2181,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getMaxZoomFactor(PluginCall call) {
+        if (!ready(call, "getMaxZoomFactor")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             barkoderView.getMaxZoomFactor(value -> call.resolve(toJSObjectFloat("maxZoomFactor", value)));
         });
@@ -1665,6 +2191,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getCurrentZoomFactor(PluginCall call) {
+        if (!ready(call, "getCurrentZoomFactor")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectFloat("currentZoomFactor", barkoderView.getCurrentZoomFactor()));
         });
@@ -1672,6 +2201,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getLocationLineWidth(PluginCall call) {
+        if (!ready(call, "getLocationLineWidth")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectFloat("locationLineWidth", barkoderView.config.getLocationLineWidth()));
         });
@@ -1679,6 +2211,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getRoiLineWidth(PluginCall call) {
+        if (!ready(call, "getRoiLineWidth")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectFloat("roiLineWidth", barkoderView.config.getRoiLineWidth()));
         });
@@ -1686,6 +2221,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getRegionOfInterest(PluginCall call) {
+        if (!ready(call, "getRegionOfInterest")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             Barkoder.BKRect roiRect = barkoderView.config.getRegionOfInterest();
             JSObject jsObject = new JSObject();
@@ -1698,40 +2236,50 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     }
 
     @PluginMethod
-    public void getBarcodeTypeLengthRange(PluginCall call) throws JSONException {
-        JSONObject arguments = call.getData();
-        Integer barcodeTypeOrdinal = arguments.getInt("type");
-        getBridge().getActivity().runOnUiThread(() -> {
-            if (barcodeTypeOrdinal == Barkoder.BarcodeType.Code128.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Code93.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
-                try {
-                    final Barkoder.SpecificConfig specificConfig = BarkoderUtil
-                            .getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
-                                    barkoderView.config.getDecoderConfig());
+    public void getBarcodeTypeLengthRange(PluginCall call) {
+        if (!ready(call, "getBarcodeTypeLengthRange")) {
+            return;
+        }
+        try {
+            JSONObject arguments = call.getData();
+            Integer barcodeTypeOrdinal = arguments.getInt("type");
+            getBridge().getActivity().runOnUiThread(() -> {
+                if (barcodeTypeOrdinal == Barkoder.BarcodeType.Code128.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Code93.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
+                        barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
+                    try {
+                        final Barkoder.SpecificConfig specificConfig = BarkoderUtil
+                                .getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
+                                        barkoderView.config.getDecoderConfig());
 
-                    if (specificConfig != null) {
-                        JSObject jsObject = new JSObject();
-                        jsObject.put(specificConfig.typeName,
-                                Arrays.asList(specificConfig.minimumLength, specificConfig.maximumLength));
-                        call.resolve(jsObject);
-                    } else {
-                        sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                        if (specificConfig != null) {
+                            JSObject jsObject = new JSObject();
+                            jsObject.put(specificConfig.typeName,
+                                    Arrays.asList(specificConfig.minimumLength, specificConfig.maximumLength));
+                            call.resolve(jsObject);
+                        } else {
+                            sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                        }
+                    } catch (Exception ex) {
+                        sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
                     }
-                } catch (Exception ex) {
-                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
+                } else {
+                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_SUPPORTED, null, call);
                 }
-            } else {
-                sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_SUPPORTED, null, call);
-            }
-        });
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.getBarcodeTypeLengthRange(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
     public void getMsiChecksumType(PluginCall call) {
+        if (!ready(call, "getMsiChecksumType")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("msiChecksumType",
                     barkoderView.config.getDecoderConfig().Msi.checksumType.ordinal()));
@@ -1740,6 +2288,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getCode39ChecksumType(PluginCall call) {
+        if (!ready(call, "getCode39ChecksumType")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("code39ChecksumType",
                     barkoderView.config.getDecoderConfig().Code39.checksumType.ordinal()));
@@ -1748,6 +2299,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getCode11ChecksumType(PluginCall call) {
+        if (!ready(call, "getCode11ChecksumType")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("code11ChecksumType",
                     barkoderView.config.getDecoderConfig().Code11.checksumType.ordinal()));
@@ -1756,6 +2310,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getEncodingCharacterSet(PluginCall call) {
+        if (!ready(call, "getEncodingCharacterSet")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectString("encodingCharacterSet",
                     barkoderView.config.getDecoderConfig().encodingCharacterSet));
@@ -1764,6 +2321,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getDecodingSpeed(PluginCall call) {
+        if (!ready(call, "getDecodingSpeed")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(
                     toJSObjectInt("decodingSpeed", barkoderView.config.getDecoderConfig().decodingSpeed.ordinal()));
@@ -1772,6 +2332,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getFormattingType(PluginCall call) {
+        if (!ready(call, "getFormattingType")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("formattingType",
                     barkoderView.config.getDecoderConfig().formattingType.ordinal()));
@@ -1787,6 +2350,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getMaximumResultsCount(PluginCall call) {
+        if (!ready(call, "getMaximumResultsCount")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("maximumResultsCount",
                     barkoderView.config.getDecoderConfig().maximumResultsCount));
@@ -1794,26 +2360,33 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     }
 
     @PluginMethod
-    public void isBarcodeTypeEnabled(PluginCall call) throws JSONException {
-        JSONObject arguments = call.getData();
-        Integer barcodeTypeOrdinal = arguments.getInt("type");
-        getBridge().getActivity().runOnUiThread(() -> {
-            try {
-                final Barkoder.SpecificConfig specificConfig = BarkoderUtil.getSpecificConfigRefFromBarcodeTypeOrdinal(
-                        barcodeTypeOrdinal,
-                        barkoderView.config.getDecoderConfig());
+    public void isBarcodeTypeEnabled(PluginCall call) {
+        if (!ready(call, "isBarcodeTypeEnabled")) {
+            return;
+        }
+        try {
+            JSONObject arguments = call.getData();
+            Integer barcodeTypeOrdinal = arguments.getInt("type");
+            getBridge().getActivity().runOnUiThread(() -> {
+                try {
+                    final Barkoder.SpecificConfig specificConfig = BarkoderUtil.getSpecificConfigRefFromBarcodeTypeOrdinal(
+                            barcodeTypeOrdinal,
+                            barkoderView.config.getDecoderConfig());
 
-                if (specificConfig != null) {
-                    JSObject jsObject = new JSObject();
-                    jsObject.put(specificConfig.typeName, specificConfig.enabled);
-                    call.resolve(jsObject);
-                } else {
-                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                    if (specificConfig != null) {
+                        JSObject jsObject = new JSObject();
+                        jsObject.put(specificConfig.typeName, specificConfig.enabled);
+                        call.resolve(jsObject);
+                    } else {
+                        sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                    }
+                } catch (Exception ex) {
+                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
                 }
-            } catch (Exception ex) {
-                sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
-            }
-        });
+            });
+        } catch (JSONException e) {
+            call.reject("Barkoder.isBarcodeTypeEnabled(): missing or invalid argument (" + e.getMessage() + ")");
+        }
     }
 
     @PluginMethod
@@ -1832,6 +2405,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isUpcEanDeblurEnabled(PluginCall call) {
+        if (!ready(call, "isUpcEanDeblurEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isUpcEanDeblurEnabled", barkoderView.config.getDecoderConfig().upcEanDeblur));
         });
@@ -1839,6 +2415,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isMisshaped1DEnabled(PluginCall call) {
+        if (!ready(call, "isMisshaped1DEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(
                     toJSObjectBool("isMisshaped1DEnabled", barkoderView.config.getDecoderConfig().enableMisshaped1D));
@@ -1847,6 +2426,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isBarcodeThumbnailOnResultEnabled(PluginCall call) {
+        if (!ready(call, "isBarcodeThumbnailOnResultEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isBarcodeThumbnailOnResultEnabled",
                     barkoderView.config.getThumbnailOnResulEnabled()));
@@ -1855,6 +2437,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getThresholdBetweenDuplicatesScans(PluginCall call) {
+        if (!ready(call, "getThresholdBetweenDuplicatesScans")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("thresholdBetweenDuplicatesScans",
                     barkoderView.config.getThresholdBetweenDuplicatesScans()));
@@ -1863,6 +2448,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isVINRestrictionsEnabled(PluginCall call) {
+        if (!ready(call, "isVINRestrictionsEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isVINRestrictionsEnabled",
                     barkoderView.config.getDecoderConfig().enableVINRestrictions));
@@ -1871,6 +2459,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getBarkoderResolution(PluginCall call) {
+        if (!ready(call, "getBarkoderResolution")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("barkoderResolution", barkoderView.config.getBarkoderResolution().ordinal()));
         });
@@ -1878,6 +2469,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isDatamatrixDpmModeEnabled(PluginCall call) {
+        if (!ready(call, "isDatamatrixDpmModeEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isDatamatrixDpmModeEnabled",
                     barkoderView.config.getDecoderConfig().Datamatrix.dpmMode));
@@ -1886,6 +2480,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isQrDpmModeEnabled(PluginCall call) {
+        if (!ready(call, "isQrDpmModeEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isQrDpmModeEnabled",
                     barkoderView.config.getDecoderConfig().QR.dpmMode));
@@ -1894,6 +2491,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isQrMultiPartMergeEnabled(PluginCall call) {
+        if (!ready(call, "isQrMultiPartMergeEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isQrMultiPartMergeEnabled",
                     barkoderView.config.getDecoderConfig().QR.multiPartMerge));
@@ -1902,6 +2502,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isQrMicroDpmModeEnabled(PluginCall call) {
+        if (!ready(call, "isQrMicroDpmModeEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isQrMicroDpmModeEnabled",
                     barkoderView.config.getDecoderConfig().QRMicro.dpmMode));
@@ -1910,6 +2513,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isIdDocumentMasterChecksumEnabled(PluginCall call) {
+        if (!ready(call, "isIdDocumentMasterChecksumEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isIdDocumentMasterChecksumEnabled",
                     barkoderView.config.getDecoderConfig().IDDocument.masterChecksumType.ordinal() == 1));
@@ -1918,6 +2524,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getMatchFilter(PluginCall call) {
+        if (!ready(call, "getMatchFilter")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectString("matchFilter", barkoderView.config.getDecoderConfig().matchFilter));
         });
@@ -1925,6 +2534,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getReturnOnlyMatchedResults(PluginCall call) {
+        if (!ready(call, "getReturnOnlyMatchedResults")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("returnOnlyMatchedResults", barkoderView.config.getDecoderConfig().returnOnlyMatchedResults));
         });
@@ -1932,6 +2544,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getScanningIndicatorColorHex(PluginCall call) {
+        if (!ready(call, "getScanningIndicatorColorHex")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             String hexColor = String.format("#%08X", barkoderView.config.getScanningIndicatorColor());
             call.resolve(toJSObjectString("scanningIndicatorColorHex", hexColor));
@@ -1940,6 +2555,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getScanningIndicatorWidth(PluginCall call) {
+        if (!ready(call, "getScanningIndicatorWidth")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectFloat("scanningIndicatorWidth", barkoderView.config.getScanningIndicatorWidth()));
         });
@@ -1947,6 +2565,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getScanningIndicatorAnimation(PluginCall call) {
+        if (!ready(call, "getScanningIndicatorAnimation")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("scanningIndicatorAnimation", barkoderView.config.getScanningIndicatorAnimation()));
         });
@@ -1954,6 +2575,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isScanningIndicatorAlwaysVisible(PluginCall call) {
+        if (!ready(call, "isScanningIndicatorAlwaysVisible")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isScanningIndicatorAlwaysVisible",
                     barkoderView.config.isScanningIndicatorAlwaysVisible()));
@@ -1962,6 +2586,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getShowDuplicatesLocations(PluginCall call) {
+        if (!ready(call, "getShowDuplicatesLocations")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectBool("showDuplicatesLocations", barkoderView.config.getShowDuplicatesLocations()));
       });
@@ -1969,6 +2596,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARMode(PluginCall call) {
+        if (!ready(call, "getARMode")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         int mode = barkoderView.config.getArConfig().getARMode().ordinal();
         call.resolve(toJSObjectInt("arMode", mode));
@@ -1977,6 +2607,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARResultDisappearanceDelayMs(PluginCall call) {
+        if (!ready(call, "getARResultDisappearanceDelayMs")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectInt("arResultDisappearanceDelayMs", barkoderView.config.getArConfig().getResultDisappearanceDelayMs()));
       });
@@ -1984,6 +2617,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARLocationTransitionSpeed(PluginCall call) {
+        if (!ready(call, "getARLocationTransitionSpeed")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arLocationTransitionSpeed", barkoderView.config.getArConfig().getLocationTransitionSpeed()));
       });
@@ -1991,6 +2627,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getAROverlayRefresh(PluginCall call) {
+        if (!ready(call, "getAROverlayRefresh")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectInt("arOverlayRefresh", barkoderView.config.getArConfig().getOverlayRefresh().ordinal()));
       });
@@ -1998,6 +2637,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARSelectedLocationColor(PluginCall call) {
+        if (!ready(call, "getARSelectedLocationColor")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         String hexColor = String.format("#%08X", barkoderView.config.getArConfig().getSelectedLocationColor());
         call.resolve(toJSObjectString("arSelectedLocationColor", hexColor));
@@ -2006,6 +2648,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARNonSelectedLocationColor(PluginCall call) {
+        if (!ready(call, "getARNonSelectedLocationColor")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         String hexColor = String.format("#%08X", barkoderView.config.getArConfig().getNonSelectedLocationColor());
         call.resolve(toJSObjectString("arNonSelectedLocationColor", hexColor));
@@ -2014,6 +2659,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARSelectedLocationLineWidth(PluginCall call) {
+        if (!ready(call, "getARSelectedLocationLineWidth")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arSelectedLocationLineWidth", barkoderView.config.getArConfig().getSelectedLocationLineWidth()));
       });
@@ -2021,6 +2669,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARNonSelectedLocationLineWidth(PluginCall call) {
+        if (!ready(call, "getARNonSelectedLocationLineWidth")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arNonSelectedLocationLineWidth", barkoderView.config.getArConfig().getNonSelectedLocationLineWidth()));
       });
@@ -2028,6 +2679,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARLocationType(PluginCall call) {
+        if (!ready(call, "getARLocationType")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectInt("arLocationType", barkoderView.config.getArConfig().getLocationType().ordinal()));
       });
@@ -2035,6 +2689,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isARDoubleTapToFreezeEnabled(PluginCall call) {
+        if (!ready(call, "isARDoubleTapToFreezeEnabled")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectBool("isARDoubleTapToFreezeEnabled", barkoderView.config.getArConfig().isDoubleTapToFreezeEnabled()));
       });
@@ -2042,6 +2699,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isARImageResultEnabled(PluginCall call) {
+        if (!ready(call, "isARImageResultEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isARImageResultEnabled", barkoderView.config.getArConfig().isImageResultEnabled()));
         });
@@ -2049,6 +2709,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void isARBarcodeThumbnailOnResultEnabled(PluginCall call) {
+        if (!ready(call, "isARBarcodeThumbnailOnResultEnabled")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("isARBarcodeThumbnailOnResultEnabled", barkoderView.config.getArConfig().isBarcodeThumbnailOnResultEnabled()));
         });
@@ -2056,6 +2719,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARResultLimit(PluginCall call) {
+        if (!ready(call, "getARResultLimit")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectInt("arResultLimit", barkoderView.config.getArConfig().getResultLimit()));
       });
@@ -2063,6 +2729,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARContinueScanningOnLimit(PluginCall call) {
+        if (!ready(call, "getARContinueScanningOnLimit")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectBool("arContinueScanningOnLimit", barkoderView.config.getArConfig().getContinueScanningOnLimit()));
       });
@@ -2070,6 +2739,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getAREmitResultsAtSessionEndOnly(PluginCall call) {
+        if (!ready(call, "getAREmitResultsAtSessionEndOnly")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectBool("arEmitResultsAtSessionEndOnly", barkoderView.config.getArConfig().getEmitResultsAtSessionEndOnly()));
       });
@@ -2077,6 +2749,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderHeight(PluginCall call) {
+        if (!ready(call, "getARHeaderHeight")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arHeaderHeight", barkoderView.config.getArConfig().getHeaderHeight()));
       });
@@ -2084,6 +2759,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderShowMode(PluginCall call) {
+        if (!ready(call, "getARHeaderShowMode")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectInt("arHeaderShowMode", barkoderView.config.getArConfig().getHeaderShowMode().ordinal()));
       });
@@ -2091,6 +2769,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderMaxTextHeight(PluginCall call) {
+        if (!ready(call, "getARHeaderMaxTextHeight")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arHeaderMaxTextHeight", barkoderView.config.getArConfig().getHeaderMaxTextHeight()));
       });
@@ -2098,6 +2779,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderMinTextHeight(PluginCall call) {
+        if (!ready(call, "getARHeaderMinTextHeight")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arHeaderMinTextHeight", barkoderView.config.getArConfig().getHeaderMinTextHeight()));
       });
@@ -2105,6 +2789,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderTextColorSelected(PluginCall call) {
+        if (!ready(call, "getARHeaderTextColorSelected")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         String hexColor = String.format("#%08X", barkoderView.config.getArConfig().getHeaderTextColorSelected());
         call.resolve(toJSObjectString("arHeaderTextColorSelected", hexColor));
@@ -2113,6 +2800,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderTextColorNonSelected(PluginCall call) {
+        if (!ready(call, "getARHeaderTextColorNonSelected")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         String hexColor = String.format("#%08X", barkoderView.config.getArConfig().getHeaderTextColorNonSelected());
         call.resolve(toJSObjectString("arHeaderTextColorNonSelected", hexColor));
@@ -2121,6 +2811,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderHorizontalTextMargin(PluginCall call) {
+        if (!ready(call, "getARHeaderHorizontalTextMargin")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arHeaderHorizontalTextMargin", barkoderView.config.getArConfig().getHeaderHorizontalTextMargin()));
       });
@@ -2128,6 +2821,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderVerticalTextMargin(PluginCall call) {
+        if (!ready(call, "getARHeaderVerticalTextMargin")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectFloat("arHeaderVerticalTextMargin", barkoderView.config.getArConfig().getHeaderVerticalTextMargin()));
       });
@@ -2135,6 +2831,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARHeaderTextFormat(PluginCall call) {
+        if (!ready(call, "getARHeaderTextFormat")) {
+            return;
+        }
       getBridge().getActivity().runOnUiThread(() -> {
         call.resolve(toJSObjectString("arHeaderTextFormat", barkoderView.config.getArConfig().getHeaderTextFormat()));
       });
@@ -2142,6 +2841,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARReturnOnlyMatchedResults(PluginCall call) {
+        if (!ready(call, "getARReturnOnlyMatchedResults")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("arReturnOnlyMatchedResults", barkoderView.config.getArConfig().getReturnOnlyMatchedResults()));
         });
@@ -2149,6 +2851,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getARDisplayOnlyMatchedResults(PluginCall call) {
+        if (!ready(call, "getARDisplayOnlyMatchedResults")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectBool("arDisplayOnlyMatchedResults", barkoderView.config.getArConfig().getDisplayOnlyMatchedResults()));
         });
@@ -2156,6 +2861,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
 
     @PluginMethod
     public void getPowerSavingMode(PluginCall call) {
+        if (!ready(call, "getPowerSavingMode")) {
+            return;
+        }
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("powerSavingMode", barkoderView.config.getPowerSavingMode()));
         });
