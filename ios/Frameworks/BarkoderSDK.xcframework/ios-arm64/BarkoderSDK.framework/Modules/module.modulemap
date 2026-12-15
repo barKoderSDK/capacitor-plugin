@@ -7,5 +7,4 @@ framework module BarkoderSDK {
 
 module BarkoderSDK.Swift {
   header "BarkoderSDK-Swift.h"
-  requires objc
 }

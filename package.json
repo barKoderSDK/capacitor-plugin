@@ -1,7 +1,8 @@
 {
   "name": "barkoder-capacitor",
-  "version": "1.7.2",
+  "version": "1.7.5",
   "description": "Capacitor plugin that connects to barkoderSDK which helps users scan barcodes with mobile devices",
+  "homepage": "https://barkoder.com/barcode-scanner-sdk/frameworks/capacitor",
   "main": "dist/plugin.cjs.js",
   "module": "dist/esm/index.js",
   "types": "dist/esm/index.d.ts",
@@ -16,16 +17,16 @@
     "Package.swift",
     "ios/Frameworks",
     "BarkoderCapacitor.podspec",
-    "LICENSE"
+    "LICENSE.txt"
   ],
   "author": "Barkoder",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE.txt",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/barKoderSDK/capacitor-plugin.git"
   },
   "bugs": {
-    "url": "https://github.com/barKoderSDK/capacitor-plugin.git/issues"
+    "url": "https://barkoder.com/issues"
   },
   "keywords": [
     "capacitor",
@@ -36,7 +37,12 @@
     "barkoder",
     "scanner",
     "barcode",
-    "scanning-sdk"
+    "scanning-sdk",
+    "barcode-scanner",
+    "qr-code",
+    "mrz",
+    "datamatrix",
+    "pdf417"
   ],
   "scripts": {
     "verify": "npm run verify:ios && npm run verify:android && npm run verify:web",

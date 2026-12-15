@@ -244,6 +244,30 @@ export interface BarkoderPlugin extends Plugin {
         value: number;
     }): Promise<any>;
     /**
+     * Sets how many times the same barcode must be detected within the result confirmation timeout before it is returned
+     */
+    setResultConfirmationCount(options: {
+        value: number;
+    }): Promise<any>;
+    /**
+     * Sets the time window (in milliseconds) in which the required detections of the same barcode must occur
+     */
+    setResultConfirmationTimeoutMs(options: {
+        value: number;
+    }): Promise<any>;
+    /**
+     * Sets the minimum time (in milliseconds) a barcode must stay in view, counted from its first detection, before it is returned
+     */
+    setResultConfirmationMinDurationMs(options: {
+        value: number;
+    }): Promise<any>;
+    /**
+     * With result confirmation on: a barcode still being confirmed starts its confirmation over when another barcode is read and it hasn't been read for this many milliseconds. 0 turns it off (default).
+     */
+    setResultConfirmationResetOnNewBarcodeMs(options: {
+        value: number;
+    }): Promise<any>;
+    /**
      * Sets whether the deblurring feature for UPC/EAN barcodes is enabled
      */
     setUpcEanDeblurEnabled(options: {
@@ -352,6 +376,12 @@ export interface BarkoderPlugin extends Plugin {
      */
     setDynamicExposure(options: {
         value: number;
+    }): Promise<any>;
+    /**
+     * Cycles through the supplied exposure compensation values, such as [-1, 0, 1]. An empty array stops cycling and resets compensation to zero
+     */
+    setExposureCompensationSequence(options: {
+        values: number[];
     }): Promise<any>;
     /**
      * Set the camera to use the center of the viewfinder for focus and exposure
@@ -807,6 +837,22 @@ export interface BarkoderPlugin extends Plugin {
      */
     getThresholdBetweenDuplicatesScans(): Promise<any>;
     /**
+     * Retrieves how many times the same barcode must be detected before it is returned
+     */
+    getResultConfirmationCount(): Promise<any>;
+    /**
+     * Retrieves the time window (in milliseconds) in which the required detections of the same barcode must occur
+     */
+    getResultConfirmationTimeoutMs(): Promise<any>;
+    /**
+     * Retrieves the minimum time (in milliseconds) a barcode must stay in view before it is returned
+     */
+    getResultConfirmationMinDurationMs(): Promise<any>;
+    /**
+     * Retrieves the time (in milliseconds) after which a barcode still being confirmed starts its confirmation over when another barcode is read.
+     */
+    getResultConfirmationResetOnNewBarcodeMs(): Promise<any>;
+    /**
      * Checks if VIN restrictions are enabled
      */
     isVINRestrictionsEnabled(): Promise<any>;
@@ -1114,6 +1160,12 @@ export declare class BarkoderConfig {
     powerSavingMode?: number;
     beepOnSuccessEnabled?: boolean;
     vibrateOnSuccessEnabled?: boolean;
+    thresholdBetweenDuplicatesScans?: number;
+    showDuplicatesLocations?: boolean;
+    resultConfirmationCount?: number;
+    resultConfirmationTimeoutMs?: number;
+    resultConfirmationMinDurationMs?: number;
+    resultConfirmationResetOnNewBarcodeMs?: number;
     decoder?: DekoderConfig;
     arConfig?: BarkoderARConfig;
     constructor(config: Partial<BarkoderConfig>);
