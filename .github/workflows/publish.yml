@@ -24,8 +24,25 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
+      # npm tag: "latest" for the newest major, "vN-lts" for an older one (1.x after 2.0), beta / rc for a pre-release
+      - name: Pick the npm dist-tag
+        id: disttag
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          # No fallback: if npm can't be asked, stop (re-run the job) rather than publish an older major as latest
+          LATEST=$(npm view "$(node -p "require('./package.json').name")" version)
+          if [[ "$VERSION" == *-* ]]; then
+            TAG="${VERSION#*-}"; TAG="${TAG%%.*}"
+          elif [ "${VERSION%%.*}" -lt "${LATEST%%.*}" ]; then
+            TAG="v${VERSION%%.*}-lts"
+          else
+            TAG=latest
+          fi
+          echo "Publishing $VERSION as $TAG (npm latest is $LATEST)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Verify package
-        run: npm publish --dry-run --ignore-scripts
+        run: npm publish --dry-run --ignore-scripts --tag "${{ steps.disttag.outputs.tag }}"
 
       - name: Publish to npm
-        run: npm publish --ignore-scripts
+        run: npm publish --ignore-scripts --tag "${{ steps.disttag.outputs.tag }}"

@@ -13,6 +13,12 @@
             "QR Micro": {
                 "enabled": true
             },
+            "rMQR": {
+                "enabled": false
+            },
+            "Han Xin": {
+                "enabled": false
+            },
             "Code 128": {
                 "enabled": true,
                 "minimumLength": 0,
@@ -111,6 +117,16 @@
                 "minimumLength": 0,
                 "maximumLength": 0
             },
+            "Pharmacode": {
+                "enabled": false,
+                "minimumLength": 0,
+                "maximumLength": 0
+            },
+            "Pharmacode Two-Track": {
+                "enabled": false,
+                "minimumLength": 0,
+                "maximumLength": 0
+            },
             "Databar 14": {
              "enabled": true
             },
@@ -141,6 +157,18 @@
             "Japanese Post": {
              "enabled": false
             },
+            "UPU 4-State": {
+             "enabled": false
+            },
+            "Canada Post": {
+             "enabled": false
+            },
+            "Mailmark": {
+             "enabled": false
+            },
+            "CEPNet": {
+             "enabled": false
+            },
             "MaxiCode": {
              "enabled": true
             },
@@ -162,7 +190,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -211,7 +239,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -243,6 +271,9 @@
             "QR Micro": {
                 "enabled": true
             },
+            "rMQR": {
+                "enabled": true
+            },
             "general": {
                 "maxThreads": 2,
                 "decodingSpeed": 2,
@@ -260,7 +291,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -324,7 +355,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -423,7 +454,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -461,6 +492,9 @@
             "QR Micro": {
                 "enabled": true
             },
+            "rMQR": {
+                "enabled": true
+            },
             "Datamatrix": {
                 "enabled": true,
                 "dpmMode": 0
@@ -485,7 +519,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -540,7 +574,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -598,7 +632,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -644,7 +678,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -761,6 +795,16 @@
 				"minimumLength": 0,
 				"maximumLength": 0
 			},
+			"Pharmacode": {
+				"enabled": false,
+				"minimumLength": 0,
+				"maximumLength": 0
+			},
+			"Pharmacode Two-Track": {
+				"enabled": false,
+				"minimumLength": 0,
+				"maximumLength": 0
+			},
             "Databar 14": {
              "enabled": true
             },
@@ -791,6 +835,18 @@
             "Japanese Post": {
              "enabled": false
             },
+            "UPU 4-State": {
+             "enabled": false
+            },
+            "Canada Post": {
+             "enabled": false
+            },
+            "Mailmark": {
+             "enabled": false
+            },
+            "CEPNet": {
+             "enabled": false
+            },
 			"general": {
 				"maxThreads": 2,
 				"decodingSpeed": 2,
@@ -808,7 +864,7 @@
 			}
 		},
 		"locationLineColor": -65536,
-		"locationLineWidth": 2,
+		"locationLineWidth": 4,
 		"roiLineColor": -65536,
 		"roiLineWidth": 3,
 		"roiOverlayBackgroundColor": 1711276032,
@@ -855,7 +911,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -888,6 +944,12 @@
            "QR Micro": {
             "enabled": true,
             "dpmMode": 1
+           },
+           "rMQR": {
+            "enabled": true
+           },
+           "Han Xin": {
+            "enabled": false
            },
            "Code 128": {
             "enabled": true,
@@ -996,6 +1058,16 @@
             "minimumLength": 0,
             "maximumLength": 0
            },
+           "Pharmacode": {
+            "enabled": false,
+            "minimumLength": 0,
+            "maximumLength": 0
+           },
+           "Pharmacode Two-Track": {
+            "enabled": false,
+            "minimumLength": 0,
+            "maximumLength": 0
+           },
            "Dotcode": {
             "enabled": true
            },
@@ -1032,6 +1104,18 @@
            "Japanese Post": {
             "enabled": true
            },
+           "UPU 4-State": {
+            "enabled": true
+           },
+           "Canada Post": {
+            "enabled": true
+           },
+           "Mailmark": {
+            "enabled": true
+           },
+           "CEPNet": {
+            "enabled": true
+           },
            "MaxiCode": {
             "enabled": true
            },
@@ -1056,7 +1140,7 @@
           "beepOnSuccessEnabled": true,
           "vibrateOnSuccessEnabled": false,
           "locationInImageResultEnabled": true,
-          "locationLineWidth": 8,
+          "locationLineWidth": 4,
           "roiCenterMark": 0,
           "arConfig": {
               "arMode": 0
@@ -1117,7 +1201,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -1164,6 +1248,18 @@
             "Japanese Post": {
              "enabled": true
             },
+            "UPU 4-State": {
+             "enabled": true
+            },
+            "Canada Post": {
+             "enabled": true
+            },
+            "Mailmark": {
+             "enabled": true
+            },
+            "CEPNet": {
+             "enabled": true
+            },
             "general": {
                 "maxThreads": 2,
                 "decodingSpeed": 2,
@@ -1181,7 +1277,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,
@@ -1369,7 +1465,7 @@
             }
         },
         "locationLineColor": -65536,
-        "locationLineWidth": 2,
+        "locationLineWidth": 4,
         "roiLineColor": -65536,
         "roiLineWidth": 3,
         "roiOverlayBackgroundColor": 1711276032,

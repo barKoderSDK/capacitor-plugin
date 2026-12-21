@@ -21,6 +21,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -34,6 +37,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.lang.ref.SoftReference;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -594,7 +598,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
                     barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
                     barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
                     barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
+                    barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal() ||
+                    barcodeTypeOrdinal == Barkoder.DecoderType.Pharmacode.getValue() ||
+                    barcodeTypeOrdinal == Barkoder.DecoderType.PharmacodeTwoTrack.getValue()) {
                 try {
                     final Barkoder.SpecificConfig specificConfig = BarkoderUtil
                             .getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
@@ -906,22 +912,6 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
     }
 
     @PluginMethod
-    public void setResultConfirmationResetOnNewBarcodeMs(PluginCall call) {
-        if (!checkInitialized(call)) {
-            return;
-        }
-
-        Integer value = call.getInt("value");
-        if (value == null) {
-            rejectInvalidArgument(call, "value");
-            return;
-        }
-        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setResultConfirmationResetOnNewBarcodeMs(value));
-
-        call.resolve();
-    }
-
-    @PluginMethod
     public void setUpcEanDeblurEnabled(PluginCall call) {
         if (!checkInitialized(call)) {
             return;
@@ -1099,6 +1089,7 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
                     "iata25", "matrix25", "datalogic25", "coop25", "code32", "telepen", "dotcode",
                     "idDocument", "databar14", "databarLimited", "databarExpanded",
                     "postalIMB", "postnet", "planet", "australianPost", "royalMail", "kix", "japanesePost", "maxiCode", "ocrText",
+                    "rmqr", "pharmacode", "pharmacodeTwoTrack", "upu4State", "canadaPost", "hanXin", "mailmark", "cepnet",
                     "minLength", "maxLength", "threadsLimit", "roiX", "roiY", "roiWidth", "roiHeight"
                 };
 
@@ -1109,6 +1100,7 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
                     "IATA 25", "Matrix 25", "Datalogic 25", "COOP 25", "Code 32", "Telepen", "Dotcode",
                     "ID Document", "Databar 14", "Databar Limited", "Databar Expanded",
                     "Postal IMB", "Postnet", "Planet", "Australian Post", "Royal Mail", "KIX", "Japanese Post", "MaxiCode", "OCR Text",
+                    "rMQR", "Pharmacode", "Pharmacode Two-Track", "UPU 4-State", "Canada Post", "Han Xin", "Mailmark", "CEPNet",
                     "minimumLength", "maximumLength", "maxThreads", "roi_x", "roi_y", "roi_w", "roi_h"
                 };
 
@@ -2201,6 +2193,792 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
         call.resolve();
     }
 
+    @PluginMethod
+    public void setLocationCornerRadius(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Float value = call.getFloat("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.locationCornerRadius = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setShowFrameCandidates(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.showFrameCandidates(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setAutoBoostEnabled(PluginCall call) {
+        Boolean value = call.getBoolean("enabled");
+        if (value == null) {
+            rejectInvalidArgument(call, "enabled");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> BarkoderConfig.SetAutoBoostEnabled(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setResultConfirmationResetOnNewBarcodeMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.setResultConfirmationResetOnNewBarcodeMs(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setScanLayout(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        String value = call.getString("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().scanLayout = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARUseGyroscope(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().setUseGyroscope(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARHideOutsideScanArea(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().setHideOutsideScanArea(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARCornerRadius(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Float value = call.getFloat("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().cornerRadius = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARScanLayoutAutoAccept(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().setScanLayoutAutoAccept(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARScanLayoutTextInside(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().setScanLayoutTextInside(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARLocationTransitionAcceleration(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Float value = call.getFloat("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().setLocationTransitionAcceleration(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARLocationTransitionDeceleration(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Float value = call.getFloat("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().setLocationTransitionDeceleration(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARAppearDurationMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().appearDurationMs = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARAppearStartPercent(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().appearStartPercent = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARAppearCurve(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().appearCurve = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARRevealMaxSpeedPercent(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Float value = call.getFloat("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().revealMaxSpeedPercent = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARGlideMaxJump(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Float value = call.getFloat("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().glideMaxJump = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARSkipTrackedRegions(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().skipTrackedRegions = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARSkipRefreshMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().skipRefreshMs = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARSkipMaxResults(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().skipMaxResults = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARSkipMaxSpeedPercent(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Float value = call.getFloat("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().skipMaxSpeedPercent = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARSkipLookWhileMoving(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().skipLookWhileMoving = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARShowSkippedShade(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Boolean value = call.getBoolean("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().showSkippedShade = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARPredictionMaxMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().predictionMaxMs = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setARDecodingTimeoutMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getArConfig().decodingTimeoutMs = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setQrEffort(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().QR.effort = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setQrSmartGrid(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().QR.smartGrid = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setQrDeblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().QR.deblur = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setDatamatrixEffort(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().Datamatrix.effort = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setDatamatrixSmartGrid(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().Datamatrix.smartGrid = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setDatamatrixDeblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().Datamatrix.deblur = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setPdf417Effort(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().PDF417.effort = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setPdf417Deblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().PDF417.deblur = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setAztecSmartGrid(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().Aztec.smartGrid = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setAztecDeblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().Aztec.deblur = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setCode128Deblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().code128Deblur = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setDecodingTimeoutMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().decodingTimeoutMs = value);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void checkScanLayout(PluginCall call) {
+        String layout = call.getString("value");
+        if (layout == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+
+        call.resolve(toJSObjectString("error", Barkoder.CheckScanLayout(layout)));
+    }
+
+    @PluginMethod
+    public void resetScanLayout(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.resetScanLayout());
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void acceptScanLayout(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.acceptScanLayout());
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void configureScanLayoutButtons(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        final boolean visible = call.getBoolean("visible", true);
+
+        // The frame and corner radius come in points; the SDK lays the buttons out in pixels
+        final float density = getBridge().getActivity().getResources().getDisplayMetrics().density;
+        RectF frame = null;
+        JSObject frameObject = call.getObject("frame");
+        if (frameObject != null) {
+            try {
+                final float x = (float) frameObject.getDouble("x");
+                final float y = (float) frameObject.getDouble("y");
+                final float width = (float) frameObject.getDouble("width");
+                final float height = (float) frameObject.getDouble("height");
+                frame = new RectF(x * density, y * density, (x + width) * density, (y + height) * density);
+            } catch (JSONException ex) {
+                rejectInvalidArgument(call, "frame");
+                return;
+            }
+        }
+
+        // A null title or icon, and a 0 color, keep the SDK's default
+        final String[] titles = { call.getString("resetTitle"), call.getString("acceptTitle") };
+        final Drawable[] icons = { drawableOrNull(call.getString("resetIcon")), drawableOrNull(call.getString("acceptIcon")) };
+        final int titleColor = colorOrDefault(call.getString("titleColor"));
+        final int[] colors = {
+                colorOrDefault(call.getString("resetColor")),
+                colorOrDefault(call.getString("acceptColorWaiting")),
+                colorOrDefault(call.getString("acceptColorRequired")),
+                colorOrDefault(call.getString("acceptColorComplete"))
+        };
+        final Float cornerRadius = call.getFloat("cornerRadius");
+        final float cornerRadiusPixels = cornerRadius != null ? cornerRadius * density : -1f;
+        final RectF buttonsFrame = frame;
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            barkoderView.configureScanLayoutButtons(visible, buttonsFrame, titles, icons, titleColor, colors, cornerRadiusPixels,
+                    state -> notifyListeners("barkoderScanLayoutStateChangedEvent", BarkoderUtil.scanLayoutStateToJS(state)));
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void setRoiExposureMetering(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer value = call.getInt("value");
+        if (value == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.setROIExposureMetering(value));
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setOcrTextLanguages(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        JSArray values = call.getArray("value");
+        if (values == null) {
+            rejectInvalidArgument(call, "value");
+            return;
+        }
+        String[] languages = new String[values.length()];
+        for (int i = 0; i < values.length(); i++) {
+            Object value = values.opt(i);
+            if (!(value instanceof String)) {
+                rejectInvalidArgument(call, "value");
+                return;
+            }
+            languages[i] = (String) value;
+        }
+        getBridge().getActivity().runOnUiThread(() -> barkoderView.config.getDecoderConfig().OCRText.languages = languages);
+
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void addMLModelFile(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        String path = call.getString("path");
+        if (type == null || path == null) {
+            rejectInvalidArgument(call, "type, path");
+            return;
+        }
+
+        StringBuilder error = new StringBuilder();
+        int result = Barkoder.AddMLModelFile(type, path, call.getString("name"), error);
+        call.resolve(toJSObjectMLModelResult(result, error));
+    }
+
+    @PluginMethod
+    public void addMLModelData(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        String base64 = call.getString("base64");
+        if (type == null || base64 == null) {
+            rejectInvalidArgument(call, "type, base64");
+            return;
+        }
+
+        byte[] data;
+        try {
+            data = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+        } catch (IllegalArgumentException ex) {
+            rejectInvalidArgument(call, "base64");
+            return;
+        }
+
+        StringBuilder error = new StringBuilder();
+        int result = Barkoder.AddMLModelData(type, data, call.getString("name"), error);
+        call.resolve(toJSObjectMLModelResult(result, error));
+    }
+
+    @PluginMethod
+    public void addMLModelFolder(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        String path = call.getString("path");
+        if (type == null || path == null) {
+            rejectInvalidArgument(call, "type, path");
+            return;
+        }
+
+        StringBuilder error = new StringBuilder();
+        int result = Barkoder.AddMLModelFolder(type, path, error);
+        call.resolve(toJSObjectMLModelResult(result, error));
+    }
+
+    @PluginMethod
+    public void setMLModel(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        Integer index = call.getInt("index");
+        if (type == null || index == null) {
+            rejectInvalidArgument(call, "type, index");
+            return;
+        }
+
+        StringBuilder error = new StringBuilder();
+        int result = Barkoder.SetMLModel(type, index, error);
+        call.resolve(toJSObjectMLModelResult(result, error));
+    }
+
+    @PluginMethod
+    public void setMLModelByName(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        String name = call.getString("name");
+        if (type == null || name == null) {
+            rejectInvalidArgument(call, "type, name");
+            return;
+        }
+
+        StringBuilder error = new StringBuilder();
+        int result = Barkoder.SetMLModelByName(type, name, error);
+        call.resolve(toJSObjectMLModelResult(result, error));
+    }
+
     // Getters
 
     @PluginMethod
@@ -2457,7 +3235,9 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
                     barcodeTypeOrdinal == Barkoder.BarcodeType.Code39.ordinal() ||
                     barcodeTypeOrdinal == Barkoder.BarcodeType.Codabar.ordinal() ||
                     barcodeTypeOrdinal == Barkoder.BarcodeType.Code11.ordinal() ||
-                    barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal()) {
+                    barcodeTypeOrdinal == Barkoder.BarcodeType.Msi.ordinal() ||
+                    barcodeTypeOrdinal == Barkoder.DecoderType.Pharmacode.getValue() ||
+                    barcodeTypeOrdinal == Barkoder.DecoderType.PharmacodeTwoTrack.getValue()) {
                 try {
                     final Barkoder.SpecificConfig specificConfig = BarkoderUtil
                             .getSpecificConfigRefFromBarcodeTypeOrdinal(barcodeTypeOrdinal,
@@ -2697,17 +3477,6 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
         getBridge().getActivity().runOnUiThread(() -> {
             call.resolve(toJSObjectInt("resultConfirmationMinDurationMs",
                     barkoderView.config.getResultConfirmationMinDurationMs()));
-        });
-    }
-
-    @PluginMethod
-    public void getResultConfirmationResetOnNewBarcodeMs(PluginCall call) {
-        if (!checkInitialized(call)) {
-            return;
-        }
-
-        getBridge().getActivity().runOnUiThread(() -> {
-            call.resolve(toJSObjectInt("resultConfirmationResetOnNewBarcodeMs", barkoderView.config.getResultConfirmationResetOnNewBarcodeMs()));
         });
     }
 
@@ -3182,7 +3951,681 @@ public class BarkoderPlugin extends Plugin implements BarkoderResultCallback {
         });
     }
 
+    @PluginMethod
+    public void getLocationCornerRadius(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectFloat("locationCornerRadius", barkoderView.config.locationCornerRadius));
+        });
+    }
+
+    @PluginMethod
+    public void getShowFrameCandidates(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("showFrameCandidates", barkoderView.config.isShowFrameCandidatesEnabled()));
+        });
+    }
+
+    @PluginMethod
+    public void isAutoBoostEnabled(PluginCall call) {
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("isAutoBoostEnabled", BarkoderConfig.IsAutoBoostEnabled()));
+        });
+    }
+
+    @PluginMethod
+    public void getResultConfirmationResetOnNewBarcodeMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("resultConfirmationResetOnNewBarcodeMs", barkoderView.config.getResultConfirmationResetOnNewBarcodeMs()));
+        });
+    }
+
+    @PluginMethod
+    public void getScanLayout(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectString("scanLayout", barkoderView.config.getDecoderConfig().scanLayout));
+        });
+    }
+
+    @PluginMethod
+    public void getARUseGyroscope(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("arUseGyroscope", barkoderView.config.getArConfig().isUseGyroscope()));
+        });
+    }
+
+    @PluginMethod
+    public void getARHideOutsideScanArea(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("arHideOutsideScanArea", barkoderView.config.getArConfig().isHideOutsideScanArea()));
+        });
+    }
+
+    @PluginMethod
+    public void getARCornerRadius(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectFloat("arCornerRadius", barkoderView.config.getArConfig().cornerRadius));
+        });
+    }
+
+    @PluginMethod
+    public void getARScanLayoutAutoAccept(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("arScanLayoutAutoAccept", barkoderView.config.getArConfig().isScanLayoutAutoAccept()));
+        });
+    }
+
+    @PluginMethod
+    public void getARScanLayoutTextInside(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("arScanLayoutTextInside", barkoderView.config.getArConfig().isScanLayoutTextInside()));
+        });
+    }
+
+    @PluginMethod
+    public void getARLocationTransitionAcceleration(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectFloat("arLocationTransitionAcceleration", barkoderView.config.getArConfig().getLocationTransitionAcceleration()));
+        });
+    }
+
+    @PluginMethod
+    public void getARLocationTransitionDeceleration(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectFloat("arLocationTransitionDeceleration", barkoderView.config.getArConfig().getLocationTransitionDeceleration()));
+        });
+    }
+
+    @PluginMethod
+    public void getARAppearDurationMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("arAppearDurationMs", barkoderView.config.getArConfig().appearDurationMs));
+        });
+    }
+
+    @PluginMethod
+    public void getARAppearStartPercent(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("arAppearStartPercent", barkoderView.config.getArConfig().appearStartPercent));
+        });
+    }
+
+    @PluginMethod
+    public void getARAppearCurve(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("arAppearCurve", barkoderView.config.getArConfig().appearCurve));
+        });
+    }
+
+    @PluginMethod
+    public void getARRevealMaxSpeedPercent(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectFloat("arRevealMaxSpeedPercent", barkoderView.config.getArConfig().revealMaxSpeedPercent));
+        });
+    }
+
+    @PluginMethod
+    public void getARGlideMaxJump(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectFloat("arGlideMaxJump", barkoderView.config.getArConfig().glideMaxJump));
+        });
+    }
+
+    @PluginMethod
+    public void getARSkipTrackedRegions(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("arSkipTrackedRegions", barkoderView.config.getArConfig().skipTrackedRegions));
+        });
+    }
+
+    @PluginMethod
+    public void getARSkipRefreshMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("arSkipRefreshMs", barkoderView.config.getArConfig().skipRefreshMs));
+        });
+    }
+
+    @PluginMethod
+    public void getARSkipMaxResults(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("arSkipMaxResults", barkoderView.config.getArConfig().skipMaxResults));
+        });
+    }
+
+    @PluginMethod
+    public void getARSkipMaxSpeedPercent(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectFloat("arSkipMaxSpeedPercent", barkoderView.config.getArConfig().skipMaxSpeedPercent));
+        });
+    }
+
+    @PluginMethod
+    public void getARSkipLookWhileMoving(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("arSkipLookWhileMoving", barkoderView.config.getArConfig().skipLookWhileMoving));
+        });
+    }
+
+    @PluginMethod
+    public void getARShowSkippedShade(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectBool("arShowSkippedShade", barkoderView.config.getArConfig().showSkippedShade));
+        });
+    }
+
+    @PluginMethod
+    public void getARPredictionMaxMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("arPredictionMaxMs", barkoderView.config.getArConfig().predictionMaxMs));
+        });
+    }
+
+    @PluginMethod
+    public void getARDecodingTimeoutMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("arDecodingTimeoutMs", barkoderView.config.getArConfig().decodingTimeoutMs));
+        });
+    }
+
+    @PluginMethod
+    public void getQrEffort(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("qrEffort", barkoderView.config.getDecoderConfig().QR.effort));
+        });
+    }
+
+    @PluginMethod
+    public void getQrSmartGrid(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("qrSmartGrid", barkoderView.config.getDecoderConfig().QR.smartGrid));
+        });
+    }
+
+    @PluginMethod
+    public void getQrDeblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("qrDeblur", barkoderView.config.getDecoderConfig().QR.deblur));
+        });
+    }
+
+    @PluginMethod
+    public void getDatamatrixEffort(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("datamatrixEffort", barkoderView.config.getDecoderConfig().Datamatrix.effort));
+        });
+    }
+
+    @PluginMethod
+    public void getDatamatrixSmartGrid(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("datamatrixSmartGrid", barkoderView.config.getDecoderConfig().Datamatrix.smartGrid));
+        });
+    }
+
+    @PluginMethod
+    public void getDatamatrixDeblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("datamatrixDeblur", barkoderView.config.getDecoderConfig().Datamatrix.deblur));
+        });
+    }
+
+    @PluginMethod
+    public void getPdf417Effort(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("pdf417Effort", barkoderView.config.getDecoderConfig().PDF417.effort));
+        });
+    }
+
+    @PluginMethod
+    public void getPdf417Deblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("pdf417Deblur", barkoderView.config.getDecoderConfig().PDF417.deblur));
+        });
+    }
+
+    @PluginMethod
+    public void getAztecSmartGrid(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("aztecSmartGrid", barkoderView.config.getDecoderConfig().Aztec.smartGrid));
+        });
+    }
+
+    @PluginMethod
+    public void getAztecDeblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("aztecDeblur", barkoderView.config.getDecoderConfig().Aztec.deblur));
+        });
+    }
+
+    @PluginMethod
+    public void getCode128Deblur(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("code128Deblur", barkoderView.config.getDecoderConfig().code128Deblur));
+        });
+    }
+
+    @PluginMethod
+    public void getDecodingTimeoutMs(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            call.resolve(toJSObjectInt("decodingTimeoutMs", barkoderView.config.getDecoderConfig().decodingTimeoutMs));
+        });
+    }
+
+    @PluginMethod
+    public void getOcrTextLanguages(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            String[] languages = barkoderView.config.getDecoderConfig().OCRText.languages;
+            JSObject jsObject = new JSObject();
+            jsObject.put("ocrTextLanguages", new JSArray(languages != null ? Arrays.asList(languages) : new ArrayList<String>()));
+            call.resolve(jsObject);
+        });
+    }
+
+    @PluginMethod
+    public void getAvailableTextLanguages(PluginCall call) {
+        String[] languages = Barkoder.GetAvailableTextLanguages();
+        JSObject jsObject = new JSObject();
+        jsObject.put("availableTextLanguages", new JSArray(languages != null ? Arrays.asList(languages) : new ArrayList<String>()));
+        call.resolve(jsObject);
+    }
+
+    @PluginMethod
+    public void getMLModelCount(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        if (type == null) {
+            rejectInvalidArgument(call, "type");
+            return;
+        }
+
+        call.resolve(toJSObjectInt("mlModelCount", Barkoder.GetMLModelCount(type)));
+    }
+
+    @PluginMethod
+    public void getMLModelInfo(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        Integer index = call.getInt("index");
+        if (type == null || index == null) {
+            rejectInvalidArgument(call, "type, index");
+            return;
+        }
+
+        // The SDK gives the model's information as JSON; null for a wrong index
+        String info = Barkoder.GetMLModelInfo(type, index);
+        JSObject jsObject = new JSObject();
+        try {
+            jsObject.put("mlModelInfo", info != null && !info.isEmpty() ? new JSObject(info) : JSONObject.NULL);
+        } catch (JSONException ex) {
+            jsObject.put("mlModelInfo", JSONObject.NULL);
+        }
+        call.resolve(jsObject);
+    }
+
+    @PluginMethod
+    public void getMLModel(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        if (type == null) {
+            rejectInvalidArgument(call, "type");
+            return;
+        }
+
+        call.resolve(toJSObjectInt("mlModel", Barkoder.GetMLModel(type)));
+    }
+
+    @PluginMethod
+    public void setBarcodeTypeDecodingMethod(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer barcodeTypeOrdinal = call.getInt("type");
+        Barkoder.DecodingMethod method = decodingMethodOf(call.getInt("method"));
+        if (barcodeTypeOrdinal == null || method == null) {
+            rejectInvalidArgument(call, "type, method");
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            try {
+                final Barkoder.SpecificConfig specificConfig = BarkoderUtil.getSpecificConfigRefFromBarcodeTypeOrdinal(
+                        barcodeTypeOrdinal,
+                        barkoderView.config.getDecoderConfig());
+
+                if (specificConfig != null) {
+                    specificConfig.decodingMethod = method;
+                    call.resolve();
+                } else {
+                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                }
+            } catch (Exception ex) {
+                sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getBarcodeTypeDecodingMethod(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        Integer barcodeTypeOrdinal = call.getInt("type");
+        if (barcodeTypeOrdinal == null) {
+            rejectInvalidArgument(call, "type");
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            try {
+                final Barkoder.SpecificConfig specificConfig = BarkoderUtil.getSpecificConfigRefFromBarcodeTypeOrdinal(
+                        barcodeTypeOrdinal,
+                        barkoderView.config.getDecoderConfig());
+
+                if (specificConfig != null) {
+                    JSObject jsObject = new JSObject();
+                    jsObject.put(specificConfig.typeName, decodingMethodValue(specificConfig.decodingMethod));
+                    call.resolve(jsObject);
+                } else {
+                    sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, null, call);
+                }
+            } catch (Exception ex) {
+                sendErrorReject(BarkoderPluginErrors.BARCODE_TYPE_NOT_FOUNDED, ex.getMessage(), call);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void setCustomOptionString(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        String option = call.getString("option");
+        String value = call.getString("value");
+        if (option == null || value == null) {
+            rejectInvalidArgument(call, "option, value");
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            int result = Barkoder.SetCustomOptionString(barkoderView.config.getDecoderConfig(), option, value);
+            call.resolve(toJSObjectInt("result", result));
+        });
+    }
+
+    @PluginMethod
+    public void getCustomOptionString(PluginCall call) {
+        if (!checkInitialized(call)) {
+            return;
+        }
+
+        String option = call.getString("option");
+        if (option == null) {
+            rejectInvalidArgument(call, "option");
+            return;
+        }
+
+        getBridge().getActivity().runOnUiThread(() -> {
+            String value = Barkoder.GetCustomOptionString(barkoderView.config.getDecoderConfig(), option);
+            call.resolve(toJSObjectString("customOptionString", value != null ? value : ""));
+        });
+    }
+
+    @PluginMethod
+    public void setGlobalOption(PluginCall call) {
+        Integer option = call.getInt("option");
+        Integer value = call.getInt("value");
+        if (!isGlobalOption(option) || value == null) {
+            rejectInvalidArgument(call, "option, value");
+            return;
+        }
+
+        call.resolve(toJSObjectInt("result", Barkoder.SetGlobalOption(option, value)));
+    }
+
+    @PluginMethod
+    public void getGlobalOption(PluginCall call) {
+        Integer option = call.getInt("option");
+        if (!isGlobalOption(option)) {
+            rejectInvalidArgument(call, "option");
+            return;
+        }
+
+        call.resolve(toJSObjectInt("globalOption", Barkoder.GetGlobalOption(option)));
+    }
+
+    @PluginMethod
+    public void addMLModelAsset(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        String path = call.getString("path");
+        if (type == null || path == null) {
+            rejectInvalidArgument(call, "type, path");
+            return;
+        }
+
+        StringBuilder error = new StringBuilder();
+        int result = Barkoder.AddMLModelAsset(getContext(), type, webAssetPath(path), call.getString("name"), error);
+        call.resolve(toJSObjectMLModelResult(result, error));
+    }
+
+    @PluginMethod
+    public void addMLModelAssets(PluginCall call) {
+        Barkoder.BKModelType type = mlModelTypeOf(call.getInt("type"));
+        String path = call.getString("path");
+        if (type == null || path == null) {
+            rejectInvalidArgument(call, "type, path");
+            return;
+        }
+
+        StringBuilder error = new StringBuilder();
+        int result = Barkoder.AddMLModelAssets(getContext(), type, webAssetPath(path), error);
+        call.resolve(toJSObjectMLModelResult(result, error));
+    }
+
+    // How a 1D barcode type is read, by its number (BarkoderDecodingMethod in TypeScript); null for an unknown number
+    private static Barkoder.DecodingMethod decodingMethodOf(Integer value) {
+        Barkoder.DecodingMethod[] methods = Barkoder.DecodingMethod.values();
+        return value != null && value >= 0 && value < methods.length ? methods[value] : null;
+    }
+
+    private static int decodingMethodValue(Barkoder.DecodingMethod method) {
+        return method != null ? method.ordinal() : 0;
+    }
+
+    // Whether a number is one of the lib's global options (BarkoderGlobalOption in TypeScript)
+    private static boolean isGlobalOption(Integer option) {
+        return option != null && option >= Barkoder.Config.GlobalOption_SetMaximumThreads
+                && option <= Barkoder.Config.GlobalOption_SetMaximumTotalThreads;
+    }
+
+    // A path in the app's web assets: Capacitor puts them in the APK's assets, under public/
+    private static String webAssetPath(String path) {
+        String relative = path;
+        while (relative.startsWith("/")) {
+            relative = relative.substring(1);
+        }
+        return "public/" + relative;
+    }
+
     // Helpers
+
+    // The ML model type by its number (BarkoderMLModelType in TypeScript); null for an unknown number
+    private static Barkoder.BKModelType mlModelTypeOf(Integer value) {
+        if (value == null) {
+            return null;
+        }
+        for (Barkoder.BKModelType type : Barkoder.BKModelType.values()) {
+            if (type.getValue() == value) {
+                return type;
+            }
+        }
+        return null;
+    }
+
+    // The result of an ML model call: the SDK's number and its error text
+    private static JSObject toJSObjectMLModelResult(int result, StringBuilder error) {
+        JSObject jsObject = new JSObject();
+        jsObject.put("result", result);
+        jsObject.put("error", error.toString());
+        return jsObject;
+    }
+
+    // A hex color, or 0 (the SDK's default) when it's missing or not a color
+    private static int colorOrDefault(String hexColor) {
+        Integer color = BarkoderUtil.hexColorToIntColorOrNull(hexColor);
+        return color != null ? color : 0;
+    }
+
+    private Drawable drawableOrNull(String base64) {
+        Bitmap bitmap = BarkoderUtil.decodeBase64BitmapOrNull(base64);
+        return bitmap != null ? new BitmapDrawable(getBridge().getActivity().getResources(), bitmap) : null;
+    }
 
     public JSObject toJSObjectBool(String message, Boolean boolValue) {
         JSObject jsObject = new JSObject();

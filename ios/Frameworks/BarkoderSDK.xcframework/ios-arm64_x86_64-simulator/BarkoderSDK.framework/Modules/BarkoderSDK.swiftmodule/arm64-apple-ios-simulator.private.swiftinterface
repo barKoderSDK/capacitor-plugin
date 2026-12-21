@@ -6,13 +6,19 @@ import AVFoundation
 import AudioToolbox
 import Barkoder
 @_exported import BarkoderSDK
+import Compression
+import CoreGraphics
 import CoreMedia
+import CoreMotion
+import CoreVideo
 import Foundation
+import QuartzCore
 import Swift
 import UIKit
 import _Concurrency
 import _StringProcessing
 import _SwiftConcurrencyShims
+import simd
 @objc public protocol BarkoderResultDelegate {
   @objc func scanningFinished(_ decoderResults: [Barkoder.DecoderResult], thumbnails: [UIKit.UIImage]?, image: UIKit.UIImage?)
 }
@@ -51,6 +57,12 @@ import _SwiftConcurrencyShims
   }
   @objc public var locationLineColor: UIKit.UIColor
   @objc public var locationLineWidth: Swift.Float
+  @objc public var locationCornerRadius: Swift.Float
+  @objc public var showFrameCandidates: Swift.Bool
+  @objc public var autoBoostEnabled: Swift.Bool {
+    @objc get
+    @objc set
+  }
   @objc public var pinchToZoomEnabled: Swift.Bool
   @objc public var beepOnSuccessEnabled: Swift.Bool
   @objc public var vibrateOnSuccessEnabled: Swift.Bool
@@ -96,6 +108,26 @@ extension UIKit.UIImage {
 }
 @objc public protocol BarkoderPerformanceDelegate {
   @objc optional func performanceReceived(fps: Swift.Float, dps: Swift.Float)
+  @objc optional func performanceReceived(stats: [Swift.String : Any])
+}
+@objc public enum BarkoderScanLayoutAcceptState : Swift.Int {
+  case waiting
+  case required
+  case complete
+  public init?(rawValue: Swift.Int)
+  public typealias RawValue = Swift.Int
+  public var rawValue: Swift.Int {
+    get
+  }
+}
+@_hasMissingDesignatedInitializers @objc final public class BarkoderScanLayoutState : ObjectiveC.NSObject {
+  @objc final public let acceptState: BarkoderSDK.BarkoderScanLayoutAcceptState
+  @objc final public let canReset: Swift.Bool
+  @objc final public let fieldsRead: Swift.Int
+  @objc final public let fieldCount: Swift.Int
+  @objc final public let missing: [Swift.String]
+  @objc final public let label: Barkoder.DecoderResult?
+  @objc deinit
 }
 @_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers @objc @_Concurrency.MainActor @preconcurrency public class BarkoderView : UIKit.UIView, BarkoderSDK.BarkoderPreviewFramesDelegate {
   @objc public enum BarkoderResolution : Swift.Int {
@@ -138,6 +170,9 @@ extension UIKit.UIImage {
   @objc @_Concurrency.MainActor @preconcurrency public func startScanning(_ resultDelegate: any BarkoderSDK.BarkoderResultDelegate) throws
   @objc @_Concurrency.MainActor @preconcurrency public func stopScanning()
   @objc @_Concurrency.MainActor @preconcurrency public func pauseScanning()
+  @objc @_Concurrency.MainActor @preconcurrency public func resetScanLayout()
+  @objc @_Concurrency.MainActor @preconcurrency public func acceptScanLayout()
+  @objc @_Concurrency.MainActor @preconcurrency public func configureScanLayoutButtons(visible: Swift.Bool = true, frame: Foundation.NSValue? = nil, resetTitle: Swift.String? = nil, acceptTitle: Swift.String? = nil, resetIcon: UIKit.UIImage? = nil, acceptIcon: UIKit.UIImage? = nil, titleColor: UIKit.UIColor? = nil, resetColor: UIKit.UIColor? = nil, acceptColorWaiting: UIKit.UIColor? = nil, acceptColorRequired: UIKit.UIColor? = nil, acceptColorComplete: UIKit.UIColor? = nil, cornerRadius: Foundation.NSNumber? = nil, onStateChanged: (@convention(block) (BarkoderSDK.BarkoderScanLayoutState) -> Swift.Void)? = nil)
   @objc @_Concurrency.MainActor @preconcurrency public func freezeScanning()
   @objc @_Concurrency.MainActor @preconcurrency public func unfreezeScanning()
   @objc @_Concurrency.MainActor @preconcurrency public func setZoomFactor(_ zoomFactor: Swift.Float)
@@ -161,6 +196,7 @@ extension UIKit.UIImage {
   @objc @_Concurrency.MainActor @preconcurrency public func setExposureCompensationSequence(_ values: [Swift.Float])
   @objc @_Concurrency.MainActor @preconcurrency public func setCentricFocusAndExposure(_ enabled: Swift.Bool)
   @objc @_Concurrency.MainActor @preconcurrency public func setVideoStabilization(_ enabled: Swift.Bool)
+  @objc @_Concurrency.MainActor @preconcurrency public func setROIExposureMetering(sizePercent: Swift.Int)
   @objc @_Concurrency.MainActor @preconcurrency public func captureImage()
   @objc @_Concurrency.MainActor @preconcurrency public func configureCloseButton(visible: Swift.Bool, position: Foundation.NSValue? = nil, iconSize: Foundation.NSNumber? = nil, tintColor: UIKit.UIColor? = nil, backgroundColor: UIKit.UIColor? = nil, cornerRadius: Foundation.NSNumber? = nil, padding: Foundation.NSNumber? = nil, useCustomIcon: Foundation.NSNumber? = nil, customIcon: UIKit.UIImage? = nil, onClose: (@convention(block) () -> Swift.Void)? = nil)
   @available(macCatalyst, unavailable, message: "Flash controls are not supported on Mac Catalyst")
@@ -231,6 +267,14 @@ extension CoreFoundation.CGRect {
     @objc get
     @objc set
   }
+  @objc public var locationTransitionAcceleration: Swift.Float {
+    @objc get
+    @objc set
+  }
+  @objc public var locationTransitionDeceleration: Swift.Float {
+    @objc get
+    @objc set
+  }
   @objc public var overlayRefresh: BarkoderSDK.BarkoderAROverlayRefresh
   @objc public var selectedLocationColor: UIKit.UIColor
   @objc public var nonSelectedLocationColor: UIKit.UIColor
@@ -254,6 +298,24 @@ extension CoreFoundation.CGRect {
   @objc public var headerHorizontalTextMargin: Swift.Float
   @objc public var headerVerticalTextMargin: Swift.Float
   @objc public var headerTextFormat: Swift.String
+  @objc public var useGyroscope: Swift.Bool
+  @objc public var skipTrackedRegions: Swift.Bool
+  @objc public var skipRefreshMs: Swift.Int
+  @objc public var skipMaxResults: Swift.Int
+  @objc public var skipMaxSpeedPercent: Swift.Float
+  @objc public var skipLookWhileMoving: Swift.Bool
+  @objc public var predictionMaxMs: Swift.Int
+  @objc public var appearDurationMs: Swift.Int
+  @objc public var appearStartPercent: Swift.Int
+  @objc public var appearCurve: Swift.Int
+  @objc public var cornerRadius: Swift.Float
+  @objc public var revealMaxSpeedPercent: Swift.Float
+  @objc public var glideMaxJump: Swift.Float
+  @objc public var showSkippedShade: Swift.Bool
+  @objc public var hideOutsideScanArea: Swift.Bool
+  @objc public var decodingTimeoutMs: Swift.Int
+  @objc public var scanLayoutAutoAccept: Swift.Bool
+  @objc public var scanLayoutTextInside: Swift.Bool
   @objc override dynamic public init()
   @objc deinit
 }
@@ -299,6 +361,9 @@ extension CoreFoundation.CGRect {
 extension BarkoderSDK.BarkoderHelper {
   @objc public static func sadlImage(fromExtra extra: [Swift.AnyHashable : Any]?) -> UIKit.UIImage?
 }
+extension BarkoderSDK.BarkoderScanLayoutAcceptState : Swift.Equatable {}
+extension BarkoderSDK.BarkoderScanLayoutAcceptState : Swift.Hashable {}
+extension BarkoderSDK.BarkoderScanLayoutAcceptState : Swift.RawRepresentable {}
 extension BarkoderSDK.BarkoderView.BarkoderResolution : Swift.Equatable {}
 extension BarkoderSDK.BarkoderView.BarkoderResolution : Swift.Hashable {}
 extension BarkoderSDK.BarkoderView.BarkoderResolution : Swift.RawRepresentable {}

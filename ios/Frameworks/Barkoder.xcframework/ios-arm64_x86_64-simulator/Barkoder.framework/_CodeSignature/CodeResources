@@ -10,11 +10,11 @@
 		</data>
 		<key>Headers/iBarkoder.h</key>
 		<data>
-		hPAHqfWK4NZICagkbrRLS+TKBEM=
+		gSz2P1/6+om2Gg/ty4EvHE/lDQ4=
 		</data>
 		<key>Info.plist</key>
 		<data>
-		SFS+e18U/Q6gSKq0CgAZg6miEXk=
+		tU04dR+ZgldtxmMxjGzyngJJabE=
 		</data>
 		<key>Modules/module.modulemap</key>
 		<data>
@@ -23,78 +23,6 @@
 		<key>default.metallib</key>
 		<data>
 		YfhZhFEkGm1UlhYd36X+zzEysP8=
-		</data>
-		<key>mrz.traineddata</key>
-		<data>
-		LCB9HKlImEGzlmLulZhNhPNS9fs=
-		</data>
-		<key>mrzfast.traineddata</key>
-		<data>
-		Tqv+KEU48QJIZYwt6e2zoMhFoWw=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/analytics/coremldata.bin</key>
-		<data>
-		K0ekHWwHVntSh8mx5w47kwF1dkA=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/coremldata.bin</key>
-		<data>
-		HDg9dbqAUpbOa2P44c4sTl6yKwY=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/metadata.json</key>
-		<data>
-		C46d9xDaStzVsP9RSyPdKqS4lRg=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/model.espresso.net</key>
-		<data>
-		kcVyWLevdtaUsdwRMNl/3hIPZMU=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/model.espresso.shape</key>
-		<data>
-		YesdSRhvqOaJEiaHrLMuGbuidFg=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/model.espresso.weights</key>
-		<data>
-		7d5nHbY1MzepbigLLdfkpJdEylU=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/model/coremldata.bin</key>
-		<data>
-		tGU7K8v0jbmLrWPOZkDsl7EBsZk=
-		</data>
-		<key>n2_384x256_int8.mlmodelc/neural_network_optionals/coremldata.bin</key>
-		<data>
-		tkgF5pxT7RlO+9uypQti9obolyA=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/analytics/coremldata.bin</key>
-		<data>
-		lduSEjWhw1hYKZfeuBIuZGaPs/g=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/coremldata.bin</key>
-		<data>
-		aXcAJp8ee0HF9Klq+qtvF3Kkg8E=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/metadata.json</key>
-		<data>
-		Q+UrFqued81xNf/aX8gfD9Kdi+g=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/model.espresso.net</key>
-		<data>
-		xMoGREC/nJPono4zK65JevpXfjQ=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/model.espresso.shape</key>
-		<data>
-		HMrUSp1GqaiC4PWqROM4uK3c+yM=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/model.espresso.weights</key>
-		<data>
-		7d5nHbY1MzepbigLLdfkpJdEylU=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/model/coremldata.bin</key>
-		<data>
-		tGU7K8v0jbmLrWPOZkDsl7EBsZk=
-		</data>
-		<key>n2_512x384_int8.mlmodelc/neural_network_optionals/coremldata.bin</key>
-		<data>
-		tkgF5pxT7RlO+9uypQti9obolyA=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -110,7 +38,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			J3UR5So0Er05qYMCrY8SCS8Z7X7/Lefsg0cb09en54s=
+			HxIB2Cjt3AQox5X7xzdyUAoZLMCW+pwkwJXGOFCizrA=
 			</data>
 		</dict>
 		<key>Modules/module.modulemap</key>
@@ -125,132 +53,6 @@
 			<key>hash2</key>
 			<data>
 			Q31m48uVu4ndeUwsSY2dzp3QP8KXDDcv8FgA4vtONFw=
-			</data>
-		</dict>
-		<key>mrz.traineddata</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			f2wpUj+pNsfvU9JZZIPiG4LVBjfz8ebGf31P6lkOJS0=
-			</data>
-		</dict>
-		<key>mrzfast.traineddata</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			7OKlTxJac3kvnOx05vjmL25eAMfxkVO6hlr2ib5bXwE=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/analytics/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			fPEoQpohBvjhvbgEDHdq8Zwc9PzsQ+ANS5BOJOsUNus=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			uzF5FW5K8JH90/yDMN9hk0SOONmqsasmUMh7FPqYDfE=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/metadata.json</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			mT7kxY3tPBCu7xylmziyezByKxaRqfRcOss1lBwRSEM=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/model.espresso.net</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			HYUg4mQw05AVYfU4tTvprY2OZaPaZPg1pi9Rogjz8VA=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/model.espresso.shape</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			GnNo/duLPF8AO2QdgOi4JZk9x0RI6DvnPTQHJckcMn0=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/model.espresso.weights</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			YeomzgiWLuV5IuuvYlyZ+Ovl9HSw6MwNhcIzu+2GmNg=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/model/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			JsMfzXP3J1PCXEF2nqub8rHW9vXpXkr2ag9c2kxRcE8=
-			</data>
-		</dict>
-		<key>n2_384x256_int8.mlmodelc/neural_network_optionals/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			WTG9U2xFUClKISxvyNPBvuddqBeYC6C2cchgPa+zYjg=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/analytics/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			TH98apmWsP+5bn9lfPBXLRiY6fgmJzDSVxsGRqvpx6o=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			EwiOjKhsfrRkV1IQGqLtpkFHfYQPuOziVKd+AibxS40=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/metadata.json</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			L6uQrv7E6Hqr+HrMC+R3YzSrT2EP3tOWif2/IsUP858=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/model.espresso.net</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			gOCZszPcUirPqzNU4dSi6IUaWafZr2Biio3R+YhsSfo=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/model.espresso.shape</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			0qOgbw0u1Q94ZbVIWGdsmU1h/rHxVhuTwP9zbMXFR2A=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/model.espresso.weights</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			YeomzgiWLuV5IuuvYlyZ+Ovl9HSw6MwNhcIzu+2GmNg=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/model/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			JsMfzXP3J1PCXEF2nqub8rHW9vXpXkr2ag9c2kxRcE8=
-			</data>
-		</dict>
-		<key>n2_512x384_int8.mlmodelc/neural_network_optionals/coremldata.bin</key>
-		<dict>
-			<key>hash2</key>
-			<data>
-			WTG9U2xFUClKISxvyNPBvuddqBeYC6C2cchgPa+zYjg=
 			</data>
 		</dict>
 	</dict>

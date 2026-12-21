@@ -393,10 +393,23 @@ SWIFT_CLASS("_TtC11BarkoderSDK16BarkoderARConfig")
 /// Default value is 800 ms
 @property (nonatomic) NSInteger resultDisappearanceDelayMs;
 /// Speed factor (0.1 to 1.0) for smooth interpolation of overlay positions during camera movement.
-/// Higher values mean faster transition.
+/// Higher values mean faster transition. When a new read corrects a box’s position, the box glides there: in 0.5 s
+/// at 0.1, 0.3 s at 0.3, 0.1 s at 0.5, 0.025 s at 0.8, at once at 1.0. Lower values glide slower and smoother; the box
+/// still reaches its code within half a second, it never trails behind it.
 /// note:
 /// Default value is 0.3
 @property (nonatomic) float locationTransitionSpeed;
+/// How gently a box starts moving in a transition (0.0 to 1.0): 0 starts at full speed, higher values speed up
+/// more gradually. Together with <code>locationTransitionDeceleration</code> it shapes the transition like the CSS curve
+/// cubic-bezier(acceleration, 0, 1 - deceleration, 1): 0 and 0 is linear, 0.42 and 0.42 is the classic ease-in-out.
+/// note:
+/// Default value is 0.3 (with the default deceleration: starts gently, lands a little softer than it starts)
+@property (nonatomic) float locationTransitionAcceleration;
+/// How gently a box comes to a stop at the end of a transition (0.0 to 1.0): 0 stops abruptly, higher values slow
+/// down more gradually. See <code>locationTransitionAcceleration</code>.
+/// note:
+/// Default value is 0.5
+@property (nonatomic) float locationTransitionDeceleration;
 /// Defines how often AR overlays are updated.
 /// A smoother refresh enhances visual quality but consume more processing power.
 /// note:
@@ -406,13 +419,13 @@ SWIFT_CLASS("_TtC11BarkoderSDK16BarkoderARConfig")
 @property (nonatomic, strong) UIColor * _Nonnull selectedLocationColor;
 /// Color used to draw overlays around non-selected barcodes.
 @property (nonatomic, strong) UIColor * _Nonnull nonSelectedLocationColor;
-/// Line width for selected barcode overlays.
+/// Line width for selected barcode overlays, in points (as BarkoderConfig.locationLineWidth outside AR).
 /// note:
-/// Default value is 2.0
+/// Default value is 4.0
 @property (nonatomic) float selectedLocationLineWidth;
-/// Line width for non-selected barcode overlays.
+/// Line width for non-selected barcode overlays, in points (as BarkoderConfig.locationLineWidth outside AR).
 /// note:
-/// Default value is 2.0
+/// Default value is 4.0
 @property (nonatomic) float nonSelectedLocationLineWidth;
 /// Type of location overlay to be drawn (tight box, bounding box, or none).
 /// note:
@@ -491,6 +504,87 @@ SWIFT_CLASS("_TtC11BarkoderSDK16BarkoderARConfig")
 /// note:
 /// Default value is <code>"[barcode_text]"</code>
 @property (nonatomic, copy) NSString * _Nonnull headerTextFormat;
+/// Lets AR tracking use the gyroscope: the phone’s rotation helps follow fast turns and carries the boxes through
+/// blurred frames (shown again once the image or a decode confirms them). Off, the gyroscope is not started at all
+/// and tracking relies on the image alone, everything else unchanged. Takes effect from the next camera frame.
+/// note:
+/// Default value is false
+@property (nonatomic) BOOL useGyroscope;
+/// Lets the decoder skip the codes AR tracking holds steadily, so each frame it only looks for new codes (much less
+/// work with many codes in view). They are passed to the decoder as areas to skip: it decodes no region and returns
+/// no result they cover above skip_locations_cover percent. A skipped code is still read again every skipRefreshMs.
+/// Default true.
+@property (nonatomic) BOOL skipTrackedRegions;
+/// With skipTrackedRegions: a skipped code is shown to the decoder again this long after its last read (ms, give or
+/// take a fifth per code, so they don’t all come back on the same frame). Default 1500.
+@property (nonatomic) NSInteger skipRefreshMs;
+/// With skipTrackedRegions: the decoder’s maximumResultsCount while the skip is on (a decode stops after this many
+/// results: only new codes are left to find); 0 or the skip off: 200, as without it. Set when AR starts and when the
+/// app changes either setting, never per frame. Default 0.
+@property (nonatomic) NSInteger skipMaxResults;
+/// With skipTrackedRegions: codes are skipped only while the camera moves slower than this share of the image’s long
+/// side a frame (percent); faster, the decoder reads every code. Default 5.
+@property (nonatomic) float skipMaxSpeedPercent;
+/// With skipTrackedRegions: codes are also skipped while the camera moves, as long as their look was confirmed in the
+/// last 300 ms (a blurred look isn’t, so a fast pan reads them again); off, they are skipped only while the camera is
+/// still. Default false.
+@property (nonatomic) BOOL skipLookWhileMoving;
+/// A tracked box is drawn ahead by its velocity over the time since its camera frame reached the app (making up for the
+/// camera’s delay), at most this long (ms); 0: drawn where its frame had it. Default 120.
+@property (nonatomic) NSInteger predictionMaxMs;
+/// How long a box takes to appear (fade in; a new code’s also settles from larger onto it), ms. Default 150.
+@property (nonatomic) NSInteger appearDurationMs;
+/// A new code’s box starts at this size (percent of the box: over 100 it shrinks onto the code, under 100 it grows onto
+/// it, 100: neither) over appearDurationMs. Default 108.
+@property (nonatomic) NSInteger appearStartPercent;
+/// How a new code’s box settles from appearStartPercent onto the code: 0 smoothstep (slow, fast, slow), 1 linear,
+/// 2 ease-out quadratic, 3 ease-out cubic, 4 ease-out quintic (the higher, the softer it lands). Default 0.
+@property (nonatomic) NSInteger appearCurve;
+/// Corner radius of the boxes, in points (and of their header’s outer corners; the two under the header stay square),
+/// at most half of a box’s edge; the boxes of a scan layout too. 0: sharp. Default 4, as the locations outside AR
+/// (BarkoderConfig.locationCornerRadius).
+@property (nonatomic) float cornerRadius;
+/// A box hidden as lost (a fast move, dormant, a ghost, covered; not one only out of view, nor a new one) is shown
+/// again only once the camera moves slower than this share of the image’s long side a frame (percent), two frames in
+/// a row, or after half a second: after a fast move it would show where its code was a few frames ago and fly onto it.
+/// 0: shown at once. Default 2.
+@property (nonatomic) float revealMaxSpeedPercent;
+/// A visible box a read places again up to this many code sizes away (its diagonal) glides there; farther, it is drawn
+/// anew on its code (the old box fades out, the new one appears). 0: never glides. Default 2.
+@property (nonatomic) float glideMaxJump;
+/// With skipTrackedRegions: the box of a code the decoder skipped on its last frame is drawn a shade darker. Default
+/// false.
+@property (nonatomic) BOOL showSkippedShade;
+/// Hides the box of a code that is no longer where the decoder reads: its centre outside the region of interest; with
+/// single line scan (decoder custom option single_line_scan) not crossing the scan line through the middle of the
+/// region; with center scan (custom option center_only_scan, e.g. from roiCenterMark) farther from the region’s
+/// centre than that option’s distance (percent of the image’s shorter side; 0 when covering it). Like a box
+/// out of view it fades out, stays tracked, and comes back (fading in, selected or not as it was) when it is there
+/// again, without being read or returned again. Only what is drawn changes: its result stays. An edge of the region of
+/// interest on the screen’s edge (a full-screen region: all four) hides nothing, a box follows its code off the
+/// screen there; single line and center scan still apply. Default true;
+/// false: a box stays wherever its code is tracked (outside the region, line or centre too, and can be tapped there).
+@property (nonatomic) BOOL hideOutsideScanArea;
+/// AR mode’s decoding timeout: a frame’s decode stops after this many ms. Used instead of the decoder’s
+/// decodingTimeoutMs. 0: no limit. Default 400.
+@property (nonatomic) NSInteger decodingTimeoutMs;
+/// Scan layouts (decoderConfig.scanLayout) in AR mode (any arMode but off, nonInteractive suggested: nothing is
+/// tapped; with a layout set AR scans labels only, other barcodes get no AR box and are not returned, and there is no
+/// freeze): the label is collected while the user scans (its fields drawn
+/// red until read, orange until confirmed, green once confirmed) and returned with the Accept button inside the
+/// preview (Reset starts it again). On, there are no buttons: it is returned by itself, while it is in view, once every
+/// field is confirmed, or 10 s after the label was first read once its required fields are (a label left meanwhile
+/// when it is back in view; the same label again only after it was out of view; BarkoderView.resetScanLayout() starts
+/// a label again). Either way scanning goes on with the next label.
+/// note:
+/// Default value is false
+@property (nonatomic) BOOL scanLayoutAutoAccept;
+/// Scan layouts in AR mode: a text field’s value is written inside its box (centred on where its text was read, at
+/// its size). False: centred above its box, as a header (it may overlap the field above). A barcode’s value is always
+/// under its bars, over its printed digits.
+/// note:
+/// Default value is true
+@property (nonatomic) BOOL scanLayoutTextInside;
 - (nonnull instancetype)init OBJC_DESIGNATED_INITIALIZER;
 @end
 
@@ -572,10 +666,34 @@ SWIFT_CLASS("_TtC11BarkoderSDK14BarkoderConfig")
 @property (nonatomic) BOOL regionOfInterestVisible;
 /// Retrieves/Sets the hexadecimal color code representing the line color used to indicate the location of detected barcodes
 @property (nonatomic, strong) UIColor * _Nonnull locationLineColor;
-/// Retrieves/Sets the width of the lines indicating the location of detected barcodes on the camera feed
+/// Retrieves/Sets the width, in points on the camera preview, of the lines indicating the location of detected
+/// barcodes (corners rounded by locationCornerRadius). A result image, of the camera or of scanImage, draws them so
+/// they look as wide when the image is shown at the preview’s size (scanImage: fitted to a phone’s screen, 390x844
+/// points)
 /// note:
-/// Default value is 2
+/// Default value is 4
 @property (nonatomic) float locationLineWidth;
+/// Retrieves/Sets the corner radius, in points on the camera preview, of the locations drawn outside AR mode: the
+/// detected barcodes, showFrameCandidates, and the locations in a result image (camera or
+/// scanImage, converted as locationLineWidth). At most half of a box’s edge; 0: sharp corners. AR’s boxes have
+/// their own, arConfig.cornerRadius
+/// note:
+/// Default value is 4
+@property (nonatomic) float locationCornerRadius;
+/// Draws a gray outline on the camera preview where the decoder sees a barcode but has not read it yet, once it has
+/// stayed there for about a second (the decoder’s frame candidates, custom option candidate_detect): the user sees
+/// the code was found and the SDK keeps trying. With autoBoostEnabled it also marks the code being boosted. Camera
+/// scanning only; a read replaces the outline with the result’s location.
+/// note:
+/// Default value is false
+@property (nonatomic) BOOL showFrameCandidates;
+/// Auto boost: when the user keeps aiming at a barcode the decoder sees but cannot read, some frames decode with
+/// stronger settings for that barcode’s type, for a few seconds at a time, until it is read or moves away. The decoder
+/// decides and applies it (custom option auto_boost); a result from a boosted frame has extra “boosted” = “1”.
+/// Process-wide: the last value set applies to every BarkoderView. Works without showFrameCandidates.
+/// note:
+/// Default value is false
+@property (nonatomic) BOOL autoBoostEnabled;
 /// Enables or disables the pinch-to-zoom feature for adjusting the zoom level during barcode scanning
 /// note:
 /// Default value is false
@@ -775,7 +893,17 @@ typedef SWIFT_ENUM(NSInteger, BarkoderConfigTemplate, open) {
 SWIFT_PROTOCOL("_TtP11BarkoderSDK27BarkoderPerformanceDelegate_")
 @protocol BarkoderPerformanceDelegate
 @optional
+/// Once a second while scanning: fps, the camera frames in the last second; dps, the frames the decoder decoded in
+/// the last second (frames not decoded, e.g. skipped by power saving or with no decoder enabled, are not counted)
 - (void)performanceReceivedWithFps:(float)fps dps:(float)dps;
+/// Once a second while scanning, after performanceReceived(fps:dps:), for a diagnostics display. Keys:
+/// “fps”, “dps”; “decodeMs”: a frame’s decode time (the whole decode, ML locator included), average over the last
+/// second; “mlEngine”: the ML locator’s engine (“CPU”, “Core ML” or “GPU”) and “mlMs”: the ML locator’s time per
+/// frame, average over the last second; “trackMs”: AR tracking time per camera frame (AR mode); “summary”: these in
+/// one line, e.g. “FPS 30.0 · DPS 12.0 · DEC 24.3 ms · ML CPU 2.6 ms · TRK 1.2 ms”. A value that is not known is
+/// left out. The ML locator’s time comes from the decoder’s ML log: while a delegate takes these stats the decoder
+/// prints a line per frame on standard output, which the SDK reads and passes on unchanged.
+- (void)performanceReceivedWithStats:(NSDictionary<NSString *, id> * _Nonnull)stats;
 @end
 
 SWIFT_PROTOCOL("_TtP11BarkoderSDK29BarkoderPreviewFramesDelegate_")
@@ -789,10 +917,39 @@ SWIFT_PROTOCOL("_TtP11BarkoderSDK22BarkoderResultDelegate_")
 - (void)scanningFinished:(NSArray<DecoderResult *> * _Nonnull)decoderResults thumbnails:(NSArray<UIImage *> * _Nullable)thumbnails image:(UIImage * _Nullable)image;
 @end
 
+/// Scan layouts in AR mode: what the Accept button can do for the label being collected
+typedef SWIFT_ENUM(NSInteger, BarkoderScanLayoutAcceptState, open) {
+/// Its required fields are not read yet: Accept does nothing
+  BarkoderScanLayoutAcceptStateWaiting = 0,
+/// Its required fields are read, an optional one is not: Accept returns it without that one
+  BarkoderScanLayoutAcceptStateRequired = 1,
+/// Every field is read and confirmed
+  BarkoderScanLayoutAcceptStateComplete = 2,
+};
+
+/// Scan layouts in AR mode: the label being collected, as BarkoderView.configureScanLayoutButtons’ onStateChanged gets
+/// it (when the buttons’ state changes or a field is confirmed; main thread)
+SWIFT_CLASS("_TtC11BarkoderSDK23BarkoderScanLayoutState")
+@interface BarkoderScanLayoutState : NSObject
+/// What Accept (BarkoderView.acceptScanLayout) can do now
+@property (nonatomic, readonly) enum BarkoderScanLayoutAcceptState acceptState;
+/// Anything of a label is read: Reset (BarkoderView.resetScanLayout) has something to drop
+@property (nonatomic, readonly) BOOL canReset;
+/// Fields confirmed so far, of all the layout’s fields
+@property (nonatomic, readonly) NSInteger fieldsRead;
+@property (nonatomic, readonly) NSInteger fieldCount;
+/// The required fields not read yet (their ids)
+@property (nonatomic, readonly, copy) NSArray<NSString *> * _Nonnull missing;
+/// The label as collected so far (a Layout result); nil when no label is being collected
+@property (nonatomic, readonly, strong) DecoderResult * _Nullable label;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
 @class NSCoder;
-SWIFT_ENUM_FWD_DECL(NSInteger, BarkoderCameraPosition)
 @class NSValue;
 @class NSNumber;
+SWIFT_ENUM_FWD_DECL(NSInteger, BarkoderCameraPosition)
 SWIFT_CLASS("_TtC11BarkoderSDK12BarkoderView")
 @interface BarkoderView : UIView <BarkoderPreviewFramesDelegate>
 @property (nonatomic, strong) BarkoderConfig * _Nullable config;
@@ -811,6 +968,47 @@ SWIFT_CLASS("_TtC11BarkoderSDK12BarkoderView")
 - (void)stopScanning;
 /// Temporarily suspends the barcode scanning process, pausing the camera feed without completely stopping the scanning session
 - (void)pauseScanning;
+/// Scan layouts (decoderConfig.scanLayout): ends the label being collected, the next frame starts a new one. In AR
+/// mode it is the Reset button. The decoder forgets what it collected (resetScanLayout) before its next frame, once
+/// the frames still decoding are back.
+- (void)resetScanLayout;
+/// Scan layouts in AR mode: the Accept button. The label as collected so far is returned (when its required fields
+/// are read) and the next label is collected.
+- (void)acceptScanLayout;
+/// Configures the Reset and Accept buttons shown inside the preview for scan layouts in AR mode (not with
+/// arConfig.scanLayoutAutoAccept). Every parameter left out takes its default.
+/// \param visible Shows the buttons. False: no buttons, for the app’s own (onStateChanged gives their state; they call
+/// acceptScanLayout() and resetScanLayout()). Default: true.
+///
+/// \param frame <code>NSValue</code>(CGRect): the two buttons’ area in this view (points), split in half (Reset, Accept) with a
+/// gap. Default: at the bottom, centred, about 80% of the width, 46 pt high (following rotation and size changes).
+///
+/// \param resetTitle Default “Reset”; “” with an icon: the icon alone.
+///
+/// \param acceptTitle Default “Accept”; “” with an icon: the icon alone.
+///
+/// \param resetIcon An icon before the title (SF Symbols at the title’s size). Default: none.
+///
+/// \param acceptIcon An icon before the title (SF Symbols at the title’s size). Default: none.
+///
+/// \param titleColor Titles and icons. Default: white (dimmed while a button is disabled).
+///
+/// \param resetColor Reset’s background (dimmed while nothing is read). Default: red.
+///
+/// \param acceptColorWaiting Accept while the required fields are not read (disabled). Default: dark gray.
+///
+/// \param acceptColorRequired Accept once the required fields are read, an optional one not. Default: orange.
+///
+/// \param acceptColorComplete Accept once every field is read. Default: green.
+///
+/// \param cornerRadius Default 12 pt.
+///
+/// \param onStateChanged The label being collected (BarkoderScanLayoutState: Accept’s state, whether Reset has
+/// anything to drop, fields read, required fields missing, the label so far), on the main thread, when the
+/// buttons’ state changes or a field is confirmed; also with visible false and with auto accept. Retained by
+/// the view: use [weak self].
+///
+- (void)configureScanLayoutButtonsWithVisible:(BOOL)visible frame:(NSValue * _Nullable)frame resetTitle:(NSString * _Nullable)resetTitle acceptTitle:(NSString * _Nullable)acceptTitle resetIcon:(UIImage * _Nullable)resetIcon acceptIcon:(UIImage * _Nullable)acceptIcon titleColor:(UIColor * _Nullable)titleColor resetColor:(UIColor * _Nullable)resetColor acceptColorWaiting:(UIColor * _Nullable)acceptColorWaiting acceptColorRequired:(UIColor * _Nullable)acceptColorRequired acceptColorComplete:(UIColor * _Nullable)acceptColorComplete cornerRadius:(NSNumber * _Nullable)cornerRadius onStateChanged:(void (^ _Nullable)(BarkoderScanLayoutState * _Nonnull))onStateChanged;
 /// Freezes the AR scanning session by capturing a still image from the camera feed.
 /// Use only when AR mode is enabled to temporarily freeze the view while keeping overlays visible.
 - (void)freezeScanning;
@@ -858,6 +1056,12 @@ SWIFT_CLASS("_TtC11BarkoderSDK12BarkoderView")
 /// \param enabled [true, false]. Default value is false.
 ///
 - (void)setVideoStabilization:(BOOL)enabled;
+/// Auto exposure metered on the middle of the region of interest, where the barcode is expected, instead of the
+/// camera’s own metering (around the middle of the whole picture). <code>sizePercent</code>: the metered area around the
+/// region’s centre, percent of its width and height (e.g. 30; at least the camera’s smallest area); 0: off. iOS 26
+/// and later meter that area (AVCaptureDevice.exposureRectOfInterest), older iOS the region’s centre point. It follows
+/// the region when it changes. Default 0 (off)
+- (void)setROIExposureMeteringWithSizePercent:(NSInteger)sizePercent;
 /// Captures the latest camera frame
 - (void)captureImage;
 /// Configures the Close button.
@@ -974,7 +1178,7 @@ typedef SWIFT_ENUM(NSInteger, BarkoderRoiCenterMark, open) {
 @end
 
 @interface iBarkoder (SWIFT_EXTENSION(BarkoderSDK))
-/// Retrieves the version of the Barkoder library
+/// Retrieves the version of the Barkoder SDK
 + (NSString * _Nonnull)GetVersion SWIFT_WARN_UNUSED_RESULT;
 @end
 

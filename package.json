@@ -1,6 +1,6 @@
 {
   "name": "barkoder-capacitor",
-  "version": "1.7.5",
+  "version": "2.0.37-beta.165",
   "description": "Capacitor plugin that connects to barkoderSDK which helps users scan barcodes with mobile devices",
   "homepage": "https://barkoder.com/barcode-scanner-sdk/frameworks/capacitor",
   "main": "dist/plugin.cjs.js",

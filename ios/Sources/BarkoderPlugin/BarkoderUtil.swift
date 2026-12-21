@@ -118,6 +118,27 @@ class BarkoderUtil {
         return Int("FF" + hex, radix: 16)
     }
     
+    // The state of the scan layout buttons, for barkoderScanLayoutStateChangedEvent. The label is a decoder result
+    // like the ones in barkoderResultEvent
+    static func scanLayoutStateToJson(_ state: BarkoderScanLayoutState) -> [String: Any] {
+        var label: Any = NSNull()
+        if let decoderResult = state.label,
+           let results = barkoderResultsToJson([decoderResult], thumbnails: nil, image: nil),
+           let decoderResults = results["decoderResults"] as? [Any],
+           let first = decoderResults.first {
+            label = first
+        }
+        
+        return [
+            "acceptState": state.acceptState.rawValue,
+            "canReset": state.canReset,
+            "fieldsRead": state.fieldsRead,
+            "fieldCount": state.fieldCount,
+            "missing": state.missing,
+            "label": label
+        ]
+    }
+    
     // Decode base64 image
     static func image(fromBase64 input: String?) -> UIImage? {
         guard var s = input?.trimmingCharacters(in: .whitespacesAndNewlines),

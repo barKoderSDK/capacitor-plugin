@@ -9,6 +9,7 @@ import androidx.annotation.Nullable;
 import com.barkoder.Barkoder;
 import com.barkoder.BarkoderHelper;
 import com.barkoder.BarkoderLog;
+import com.barkoder.ScanLayoutState;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 
@@ -29,7 +30,7 @@ public class BarkoderUtil {
         for (Barkoder.Result decoderResult : results) {
             JSObject resultJS = new JSObject();
 
-            resultJS.put("barcodeType", decoderResult.barcodeType.ordinal());
+            resultJS.put("barcodeType", decoderResult.barcodeType.getValue());
             resultJS.put("barcodeTypeName", decoderResult.barcodeTypeName);
             resultJS.put("binaryDataAsBase64", Base64.encodeToString(decoderResult.binaryData, Base64.NO_WRAP));
             resultJS.put("textualData", decoderResult.textualData);
@@ -113,6 +114,30 @@ public class BarkoderUtil {
         }
 
         return barkoderResultJS;
+    }
+
+    // The state of the scan layout buttons, for barkoderScanLayoutStateChangedEvent. The label is a decoder result
+    // like the ones in barkoderResultEvent
+    static JSObject scanLayoutStateToJS(ScanLayoutState state) {
+        JSObject stateJS = new JSObject();
+        stateJS.put("acceptState", state.acceptState.ordinal());
+        stateJS.put("canReset", state.canReset);
+        stateJS.put("fieldsRead", state.fieldsRead);
+        stateJS.put("fieldCount", state.fieldCount);
+        stateJS.put("missing", new JSArray(state.missing));
+
+        Object label = JSONObject.NULL;
+        if (state.label != null) {
+            try {
+                label = barkoderResultsToJS(new Barkoder.Result[]{ state.label }, null, null)
+                        .getJSONArray("decoderResults").get(0);
+            } catch (JSONException ex) {
+                BarkoderLog.d(TAG, ex.getMessage());
+            }
+        }
+        stateJS.put("label", label);
+
+        return stateJS;
     }
 
     private static String bitmapImageToBase64(Bitmap bitmapImage) {
@@ -216,6 +241,22 @@ public class BarkoderUtil {
                 return decoderConfig.MaxiCode;
             case OCRText:
                 return decoderConfig.OCRText;
+            case RMQR:
+                return decoderConfig.RMQR;
+            case Pharmacode:
+                return decoderConfig.Pharmacode;
+            case PharmacodeTwoTrack:
+                return decoderConfig.PharmacodeTwoTrack;
+            case UPU4State:
+                return decoderConfig.UPU4State;
+            case CanadaPost:
+                return decoderConfig.CanadaPost;
+            case HanXin:
+                return decoderConfig.HanXin;
+            case Mailmark:
+                return decoderConfig.Mailmark;
+            case CEPNet:
+                return decoderConfig.CEPNet;
         }
         return null;
     }

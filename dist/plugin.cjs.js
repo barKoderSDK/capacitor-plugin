@@ -99,6 +99,14 @@ exports.BarcodeType = void 0;
     BarcodeType[BarcodeType["japanesePost"] = 38] = "japanesePost";
     BarcodeType[BarcodeType["maxiCode"] = 39] = "maxiCode";
     BarcodeType[BarcodeType["ocrText"] = 40] = "ocrText";
+    BarcodeType[BarcodeType["rmqr"] = 41] = "rmqr";
+    BarcodeType[BarcodeType["pharmacode"] = 42] = "pharmacode";
+    BarcodeType[BarcodeType["pharmacodeTwoTrack"] = 43] = "pharmacodeTwoTrack";
+    BarcodeType[BarcodeType["upu4State"] = 44] = "upu4State";
+    BarcodeType[BarcodeType["canadaPost"] = 45] = "canadaPost";
+    BarcodeType[BarcodeType["hanXin"] = 46] = "hanXin";
+    BarcodeType[BarcodeType["mailmark"] = 47] = "mailmark";
+    BarcodeType[BarcodeType["cepnet"] = 48] = "cepnet";
 })(exports.BarcodeType || (exports.BarcodeType = {}));
 exports.BarkoderARMode = void 0;
 (function (BarkoderARMode) {
@@ -125,6 +133,44 @@ exports.BarkoderARHeaderShowMode = void 0;
     BarkoderARHeaderShowMode[BarkoderARHeaderShowMode["always"] = 1] = "always";
     BarkoderARHeaderShowMode[BarkoderARHeaderShowMode["onSelected"] = 2] = "onSelected";
 })(exports.BarkoderARHeaderShowMode || (exports.BarkoderARHeaderShowMode = {}));
+exports.BarkoderScanLayoutAcceptState = void 0;
+(function (BarkoderScanLayoutAcceptState) {
+    BarkoderScanLayoutAcceptState[BarkoderScanLayoutAcceptState["waiting"] = 0] = "waiting";
+    BarkoderScanLayoutAcceptState[BarkoderScanLayoutAcceptState["required"] = 1] = "required";
+    BarkoderScanLayoutAcceptState[BarkoderScanLayoutAcceptState["complete"] = 2] = "complete";
+})(exports.BarkoderScanLayoutAcceptState || (exports.BarkoderScanLayoutAcceptState = {}));
+exports.BarkoderMLModelType = void 0;
+(function (BarkoderMLModelType) {
+    BarkoderMLModelType[BarkoderMLModelType["locator"] = 0] = "locator";
+    BarkoderMLModelType[BarkoderMLModelType["mrzOcr"] = 1] = "mrzOcr";
+})(exports.BarkoderMLModelType || (exports.BarkoderMLModelType = {}));
+/**
+ * How a 1D barcode type is read (setBarcodeTypeDecodingMethod); barcode types that aren't 1D ignore it.
+ */
+exports.BarkoderDecodingMethod = void 0;
+(function (BarkoderDecodingMethod) {
+    /** The SDK's choice (default) */
+    BarkoderDecodingMethod[BarkoderDecodingMethod["automatic"] = 0] = "automatic";
+    BarkoderDecodingMethod[BarkoderDecodingMethod["segmented"] = 1] = "segmented";
+    BarkoderDecodingMethod[BarkoderDecodingMethod["line"] = 2] = "line";
+    BarkoderDecodingMethod[BarkoderDecodingMethod["lineAndSegmented"] = 3] = "lineAndSegmented";
+})(exports.BarkoderDecodingMethod || (exports.BarkoderDecodingMethod = {}));
+/**
+ * Global options of the barKoder lib (setGlobalOption / getGlobalOption); they apply to every scanner in the app.
+ */
+exports.BarkoderGlobalOption = void 0;
+(function (BarkoderGlobalOption) {
+    /** ML locator input size at decoding speed fast: long side in pixels (64-2048, rounded up to 32; 0 = built-in). Set before the scanner starts */
+    BarkoderGlobalOption[BarkoderGlobalOption["mlInputSizeFast"] = 7] = "mlInputSizeFast";
+    /** The same at decoding speed normal */
+    BarkoderGlobalOption[BarkoderGlobalOption["mlInputSizeNormal"] = 8] = "mlInputSizeNormal";
+    /** The same at decoding speed slow */
+    BarkoderGlobalOption[BarkoderGlobalOption["mlInputSizeSlow"] = 9] = "mlInputSizeSlow";
+    /** The same at decoding speed rigorous */
+    BarkoderGlobalOption[BarkoderGlobalOption["mlInputSizeRigorous"] = 10] = "mlInputSizeRigorous";
+    /** All CPU threads for decoding together (1-64; default 4, at most the cores; 0 = no limit) */
+    BarkoderGlobalOption[BarkoderGlobalOption["maximumTotalThreads"] = 11] = "maximumTotalThreads";
+})(exports.BarkoderGlobalOption || (exports.BarkoderGlobalOption = {}));
 class BarkoderConfig {
     constructor(config) {
         Object.assign(this, config);
@@ -199,6 +245,25 @@ class QRBarcodeConfig {
         this.maxLength = maxLength;
     }
 }
+class DatamatrixBarcodeConfig {
+    constructor(config) {
+        Object.assign(this, config);
+    }
+    setLengthRange(minLength, maxLength) {
+        this.minLength = minLength;
+        this.maxLength = maxLength;
+    }
+}
+class PDF417BarcodeConfig {
+    constructor(config) {
+        Object.assign(this, config);
+    }
+}
+class AztecBarcodeConfig {
+    constructor(config) {
+        Object.assign(this, config);
+    }
+}
 exports.IdDocumentMasterChecksumType = void 0;
 (function (IdDocumentMasterChecksumType) {
     IdDocumentMasterChecksumType[IdDocumentMasterChecksumType["disabled"] = 0] = "disabled";
@@ -263,6 +328,16 @@ class DecoderResult {
         return data ? `data:image/jpeg;base64,${data}` : null;
     }
 }
+class BarkoderScanLayoutState {
+    constructor(stateMap) {
+        this.acceptState = stateMap['acceptState'];
+        this.canReset = stateMap['canReset'];
+        this.fieldsRead = stateMap['fieldsRead'];
+        this.fieldCount = stateMap['fieldCount'];
+        this.missing = Array.isArray(stateMap['missing']) ? stateMap['missing'] : [];
+        this.label = stateMap['label'] ? new DecoderResult(stateMap['label']) : null;
+    }
+}
 
 const Barkoder = core.registerPlugin('Barkoder', {
     web: () => Promise.resolve().then(function () { return web; }).then(m => new m.BarkoderWeb()),
@@ -276,6 +351,7 @@ var web = /*#__PURE__*/Object.freeze({
     BarkoderWeb: BarkoderWeb
 });
 
+exports.AztecBarcodeConfig = AztecBarcodeConfig;
 exports.BarcodeConfig = BarcodeConfig;
 exports.BarcodeConfigWithDpmMode = BarcodeConfigWithDpmMode;
 exports.BarcodeConfigWithLength = BarcodeConfigWithLength;
@@ -283,12 +359,15 @@ exports.Barkoder = Barkoder;
 exports.BarkoderARConfig = BarkoderARConfig;
 exports.BarkoderConfig = BarkoderConfig;
 exports.BarkoderResult = BarkoderResult;
+exports.BarkoderScanLayoutState = BarkoderScanLayoutState;
 exports.Code11BarcodeConfig = Code11BarcodeConfig;
 exports.Code39BarcodeConfig = Code39BarcodeConfig;
+exports.DatamatrixBarcodeConfig = DatamatrixBarcodeConfig;
 exports.DecoderResult = DecoderResult;
 exports.DekoderConfig = DekoderConfig;
 exports.GeneralSettings = GeneralSettings;
 exports.IdDocumentBarcodeConfig = IdDocumentBarcodeConfig;
 exports.MSIBarcodeConfig = MSIBarcodeConfig;
+exports.PDF417BarcodeConfig = PDF417BarcodeConfig;
 exports.QRBarcodeConfig = QRBarcodeConfig;
 //# sourceMappingURL=plugin.cjs.js.map
